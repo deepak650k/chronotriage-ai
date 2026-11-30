@@ -209,21 +209,41 @@ function EmailVerifyWidget({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [otpState.phase]);
 
+  const postVerify = async <T,>(payload: Record<string, string>): Promise<{ res: Response; data: T }> => {
+    const attempt = async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10_000);
+      try {
+        const res = await fetch("/api/reminders/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-chronotriage-client": "1" },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        const data = (await res.json().catch(() => ({}))) as T;
+        return { res, data };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    try {
+      return await attempt();
+    } catch {
+      // Retry once if a transient HTTP/2 or network drop aborted the first request
+      return await attempt();
+    }
+  };
+
   const sendCode = async () => {
     setOtpState({ phase: "sending" });
     setCode("");
     setCodeError(null);
     try {
-      const res = await fetch("/api/reminders/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-chronotriage-client": "1" },
-        body: JSON.stringify({ action: "send", email: email.trim() }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
+      const { res, data } = await postVerify<{
         challengeToken?: string;
         expiresInSeconds?: number;
         error?: string;
-      };
+      }>({ action: "send", email: email.trim() });
       if (!res.ok || !data.challengeToken) {
         setOtpState({ phase: "error", message: data.error ?? "Could not send code. Try again." });
         return;
@@ -248,12 +268,12 @@ function EmailVerifyWidget({
     setCodeError(null);
     setOtpState({ phase: "confirming", challengeToken, countdown: prevCountdown });
     try {
-      const res = await fetch("/api/reminders/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-chronotriage-client": "1" },
-        body: JSON.stringify({ action: "confirm", email: email.trim(), code: code.trim(), challengeToken }),
+      const { res, data } = await postVerify<{ verifiedToken?: string; error?: string }>({
+        action: "confirm",
+        email: email.trim(),
+        code: code.trim(),
+        challengeToken,
       });
-      const data = (await res.json().catch(() => ({}))) as { verifiedToken?: string; error?: string };
       if (!res.ok || !data.verifiedToken) {
         const msg = data.error ?? `Verification failed (${res.status}). Please try again.`;
         setOtpState({ phase: "code", challengeToken, countdown: prevCountdown });

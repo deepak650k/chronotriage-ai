@@ -20,6 +20,8 @@ const Body = z.object({
   loadRatio: z.number().min(0).max(10),
 });
 
+export const preferredRegion = "bom1";
+
 export async function POST(req: Request) {
   if (isCsrfBlocked(req)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

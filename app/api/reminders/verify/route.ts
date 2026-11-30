@@ -23,6 +23,9 @@ const ConfirmBody = z.object({
 
 const Body = z.discriminatedUnion("action", [SendBody, ConfirmBody]);
 
+// Run close to the user (Mumbai) so OTP send/confirm avoids cross-ocean latency
+export const preferredRegion = "bom1";
+
 export async function POST(req: Request) {
   if (isCsrfBlocked(req)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -97,6 +100,7 @@ export async function POST(req: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(8000),
       });
       if (!r.ok) {
         return NextResponse.json(

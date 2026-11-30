@@ -176,6 +176,7 @@ function EmailVerifyWidget({
 }) {
   const [otpState, setOtpState] = useState<OtpState>({ phase: "idle" });
   const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const { showToast } = useToast();
 
@@ -211,13 +212,18 @@ function EmailVerifyWidget({
   const sendCode = async () => {
     setOtpState({ phase: "sending" });
     setCode("");
+    setCodeError(null);
     try {
       const res = await fetch("/api/reminders/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-chronotriage-client": "1" },
         body: JSON.stringify({ action: "send", email: email.trim() }),
       });
-      const data = (await res.json()) as { challengeToken?: string; expiresInSeconds?: number; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        challengeToken?: string;
+        expiresInSeconds?: number;
+        error?: string;
+      };
       if (!res.ok || !data.challengeToken) {
         setOtpState({ phase: "error", message: data.error ?? "Could not send code. Try again." });
         return;
@@ -238,7 +244,8 @@ function EmailVerifyWidget({
     const prevCountdown =
       otpState.phase === "code" || otpState.phase === "confirming"
         ? otpState.countdown
-        : 0;
+        : 600;
+    setCodeError(null);
     setOtpState({ phase: "confirming", challengeToken, countdown: prevCountdown });
     try {
       const res = await fetch("/api/reminders/verify", {
@@ -246,11 +253,12 @@ function EmailVerifyWidget({
         headers: { "Content-Type": "application/json", "x-chronotriage-client": "1" },
         body: JSON.stringify({ action: "confirm", email: email.trim(), code: code.trim(), challengeToken }),
       });
-      const data = (await res.json()) as { verifiedToken?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { verifiedToken?: string; error?: string };
       if (!res.ok || !data.verifiedToken) {
-        // Revert to code entry phase so they can retry
-        setOtpState({ phase: "code", challengeToken, countdown: 0 });
-        showToast(data.error ?? "Incorrect code. Please try again.");
+        const msg = data.error ?? `Verification failed (${res.status}). Please try again.`;
+        setOtpState({ phase: "code", challengeToken, countdown: prevCountdown });
+        setCodeError(msg);
+        showToast(msg);
         return;
       }
       updateSettings({
@@ -260,8 +268,10 @@ function EmailVerifyWidget({
       setOtpState({ phase: "verified" });
       showToast("Email verified! Reminders are now enabled.");
     } catch {
-      setOtpState({ phase: "code", challengeToken, countdown: 0 });
-      showToast("Network error. Please try again.");
+      const msg = "Could not reach verification server. Please try again.";
+      setOtpState({ phase: "code", challengeToken, countdown: prevCountdown });
+      setCodeError(msg);
+      showToast(msg);
     }
   };
 
@@ -348,7 +358,10 @@ function EmailVerifyWidget({
           pattern="[0-9]{6}"
           maxLength={6}
           value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          onChange={(e) => {
+            setCodeError(null);
+            setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+          }}
           placeholder="123456"
           aria-label="6-digit verification code"
           className="input w-32 text-center tracking-widest font-mono"
@@ -374,6 +387,12 @@ function EmailVerifyWidget({
           </button>
         )}
       </div>
+      {codeError && (
+        <p role="alert" className="text-xs text-[var(--must)] flex items-center gap-1">
+          <AlertCircle size={13} aria-hidden="true" />
+          {codeError}
+        </p>
+      )}
       {!isExpired && (
         <button
           onClick={sendCode}

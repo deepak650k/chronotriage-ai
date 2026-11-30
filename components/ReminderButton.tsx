@@ -3,6 +3,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Mail, ShieldAlert } from "lucide-react";
 import type { Task, TriageResult, Settings } from "@/lib/types";
 import { useToast } from "@/components/Toast";
@@ -102,21 +103,29 @@ export default function ReminderButton({ settings, tasks, results }: Props) {
     }
   };
 
+  if (!noEmail && !verified) {
+    return (
+      <Link
+        href="/app/settings#reminder-email"
+        title="Click to verify your email in Settings"
+        className="btn-secondary gap-2 text-sm"
+        aria-label="Verify email first in Settings"
+      >
+        <ShieldAlert size={16} aria-hidden="true" className="text-amber-500" />
+        Verify email first
+      </Link>
+    );
+  }
+
   return (
     <button
       onClick={send}
       disabled={isDisabled}
       title={title}
-      className={`btn-secondary gap-2 text-sm ${
-        !noEmail && !verified ? "opacity-70" : ""
-      }`}
+      className="btn-secondary gap-2 text-sm"
       aria-label={label}
     >
-      {!noEmail && !verified ? (
-        <ShieldAlert size={16} aria-hidden="true" className="text-amber-500" />
-      ) : (
-        <Mail size={16} aria-hidden="true" />
-      )}
+      <Mail size={16} aria-hidden="true" />
       {label}
     </button>
   );

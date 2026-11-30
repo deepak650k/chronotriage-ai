@@ -53,7 +53,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const url = process.env.ZAPIER_WEBHOOK_URL;
+    const verifyUrl = process.env.ZAPIER_VERIFY_WEBHOOK_URL?.trim();
+    const fallbackUrl = process.env.ZAPIER_WEBHOOK_URL?.trim();
+    const url = verifyUrl || fallbackUrl;
     if (!url) {
       return NextResponse.json(
         { error: "Email service is not configured." },
@@ -71,22 +73,30 @@ export async function POST(req: Request) {
 
     try {
       const today = new Date().toISOString().slice(0, 10);
+      const payload = verifyUrl
+        ? {
+            email,
+            code: challenge.code,
+            expiresMinutes: Math.round(challenge.expiresInSeconds / 60),
+          }
+        : {
+            email,
+            date: today,
+            mustDo: [
+              {
+                title: `Verification Code: ${challenge.code}`,
+                dueDate: "Valid 10 min",
+                reason: `Enter code ${challenge.code} in ChronoTriage Settings to verify your email address. Never share this code.`,
+              },
+            ],
+            skipSuggestions: [],
+            loadRatio: 0,
+          };
+
       const r = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          date: today,
-          mustDo: [
-            {
-              title: `Verification Code: ${challenge.code}`,
-              dueDate: "Valid 10 min",
-              reason: `Enter code ${challenge.code} in ChronoTriage Settings to verify your email address. Never share this code.`,
-            },
-          ],
-          skipSuggestions: [],
-          loadRatio: 0,
-        }),
+        body: JSON.stringify(payload),
       });
       if (!r.ok) {
         return NextResponse.json(

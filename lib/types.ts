@@ -17,9 +17,15 @@ export interface Task {
   createdAt: string;      // ISO timestamp
 }
 
+export interface WeekCapacityOverride {
+  weeklyCapacityHours?: number; // 1–80; omits fallback to global weeklyCapacityHours
+  dailyStudyHours?: number;     // 0.5–16; omits fallback to global dailyStudyHours
+}
+
 export interface Settings {
   weeklyCapacityHours: number; // default 20, range 1–80
   dailyStudyHours: number;     // default 3, range 0.5–16
+  weeklyOverrides?: Record<string, WeekCapacityOverride>; // keyed by ISO week start "YYYY-MM-DD"
   reminderEmail: string;       // "" when not set
   verifiedReminderEmail?: string; // normalized lowercase email that passed OTP check
   verifiedEmailToken?: string;    // HMAC-signed verification token from /api/reminders/verify

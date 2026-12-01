@@ -62,7 +62,7 @@ export default function CalendarPage() {
         results={triageResults}
         onDayClick={handleDayClick}
         onChipClick={handleChipClick}
-        dailyStudyHours={state.settings.dailyStudyHours}
+        settings={state.settings}
       />
 
       <DayPanel

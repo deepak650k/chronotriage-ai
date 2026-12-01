@@ -1,7 +1,7 @@
 // lib/triage.test.ts – Vitest unit tests for the triage engine
 
 import { describe, it, expect } from "vitest";
-import { triage } from "./triage";
+import { triage, getWeekCapacity, getDailyStudyHours } from "./triage";
 import type { Task, Settings } from "./types";
 
 const TODAY = new Date(2026, 10, 23); // Monday 23 Nov 2026
@@ -118,5 +118,33 @@ describe("triage engine", () => {
     const res = r.get("t12")!;
     expect(res.score).toBeCloseTo(21.3, 0);
     expect(res.category).toBe("must");
+  });
+
+  it("applies per-week weeklyOverrides capacity cleanly while preserving defaults elsewhere", () => {
+    const customSettings: Settings = {
+      ...settings,
+      weeklyCapacityHours: 20,
+      dailyStudyHours: 3,
+      weeklyOverrides: {
+        // Week of 2026-12-07 has lower capacity (e.g. travel/exam conflicts -> 6h/wk, 1h/day)
+        "2026-12-07": { weeklyCapacityHours: 6, dailyStudyHours: 1 },
+      },
+    };
+    expect(getWeekCapacity(customSettings, "2026-12-09")).toBe(6);
+    expect(getDailyStudyHours(customSettings, "2026-12-09")).toBe(1);
+    expect(getWeekCapacity(customSettings, "2026-11-25")).toBe(20);
+    expect(getDailyStudyHours(customSettings, "2026-11-25")).toBe(3);
+
+    // Week of 2026-12-07 totals 8h > 6h custom capacity → Safe to Skip enabled there,
+    // while week of 2026-11-23 totals 8h <= 20h default → stays Schedule Later.
+    const tasks = [
+      mk({ id: "this-week-low", dueDate: "2026-11-28", importance: 2, estimatedHours: 8 }),
+      mk({ id: "custom-week-low", dueDate: "2026-12-09", importance: 2, estimatedHours: 8 }),
+    ];
+    const r = triage(tasks, customSettings, TODAY);
+    expect(r.get("this-week-low")!.weekOverloaded).toBe(false);
+    expect(r.get("this-week-low")!.category).toBe("later");
+    expect(r.get("custom-week-low")!.weekOverloaded).toBe(true);
+    expect(r.get("custom-week-low")!.category).toBe("skip");
   });
 });

@@ -5,7 +5,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { MessageCircle, X, Send, Sparkles, RotateCcw } from "lucide-react";
 import { useApp } from "@/lib/context";
-import { isOpen, currentWeekHours } from "@/lib/triage";
+import { isOpen, currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import type { Category } from "@/lib/types";
 
 interface ChatMessage {
@@ -91,11 +91,11 @@ export default function ChronoBot() {
 
     return {
       weekHours: currentWeekHours(state.tasks, today),
-      capacity: state.settings.weeklyCapacityHours,
+      capacity: getWeekCapacity(state.settings, today),
       counts,
       tasks: topTasks,
     };
-  }, [isLoaded, today, state.tasks, state.settings.weeklyCapacityHours, triageResults]);
+  }, [isLoaded, today, state.tasks, state.settings, triageResults]);
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();

@@ -9,7 +9,7 @@ import { Plus, Sparkles } from "lucide-react";
 import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
-import { isOpen, currentWeekHours } from "@/lib/triage";
+import { isOpen, currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import { greeting } from "@/lib/utils";
 import SummaryCards from "@/components/SummaryCards";
 import LoadMeter from "@/components/LoadMeter";
@@ -118,6 +118,7 @@ export default function DashboardPage() {
             settings={state.settings}
             tasks={state.tasks}
             results={triageResults}
+            today={today}
           />
           {state.settings.voiceEnabled && (
             <BriefingPlayer
@@ -163,7 +164,7 @@ export default function DashboardPage() {
             </div>
             <LoadMeter
               hours={weekHours}
-              capacity={state.settings.weeklyCapacityHours}
+              capacity={getWeekCapacity(state.settings, today)}
             />
           </div>
 

@@ -33,7 +33,7 @@ import {
   GENDER_LABELS,
   type Gender,
 } from "@/lib/auth";
-import { currentWeekHours, isOpen } from "@/lib/triage";
+import { currentWeekHours, getWeekCapacity, isOpen } from "@/lib/triage";
 import { postVerifyOtp } from "@/lib/verifyClient";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -356,7 +356,7 @@ export default function LoginPage() {
     const laterCount = values.filter((r) => r.category === "later").length;
     const skipCount = values.filter((r) => r.category === "skip").length;
     const weekHours = today ? currentWeekHours(state.tasks, today) : 0;
-    const cap = state.settings.weeklyCapacityHours || 20;
+    const cap = (today ? getWeekCapacity(state.settings, today) : state.settings.weeklyCapacityHours) || 20;
     const loadPct = Math.min(Math.round((weekHours / cap) * 100), 100);
     const overloaded = weekHours > cap;
 
@@ -437,7 +437,7 @@ export default function LoginPage() {
                 <div className="py-2.5 flex items-center justify-between gap-2">
                   <dt className="text-xs text-[var(--muted)]">Weekly limit</dt>
                   <dd className="text-xs font-medium text-[var(--text)]">
-                    {state.settings.weeklyCapacityHours}h / week
+                    {cap}h / week
                   </dd>
                 </div>
               </dl>

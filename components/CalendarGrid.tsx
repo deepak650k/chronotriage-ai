@@ -13,7 +13,8 @@ import {
   isSameDay,
 } from "date-fns";
 import { Flame, Clock, Leaf, ChevronLeft, ChevronRight } from "lucide-react";
-import type { Task, TriageResult, Category } from "@/lib/types";
+import type { Task, TriageResult, Category, Settings } from "@/lib/types";
+import { getDailyStudyHours } from "@/lib/triage";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_CHIP: Record<Category, string> = {
@@ -45,7 +46,7 @@ interface Props {
   results: Map<string, TriageResult>;
   onDayClick: (date: string) => void;
   onChipClick: (task: Task) => void;
-  dailyStudyHours: number;
+  settings: Settings;
 }
 
 export default function CalendarGrid({
@@ -53,7 +54,7 @@ export default function CalendarGrid({
   results,
   onDayClick,
   onChipClick,
-  dailyStudyHours,
+  settings,
 }: Props) {
   const [current, setCurrent] = useState(new Date());
   const isSmall = useIsSmallScreen();
@@ -77,10 +78,11 @@ export default function CalendarGrid({
     hoursByDate[date] = ts.reduce((s, t) => s + t.estimatedHours, 0);
   }
 
-  function dayTint(hours: number): string {
+  function dayTint(hours: number, day: Date): string {
     if (hours === 0) return "";
-    if (hours > dailyStudyHours * 1.5) return "bg-[var(--must-bg)]/50";
-    if (hours > dailyStudyHours) return "bg-[var(--later-bg)]/50";
+    const dailyLimit = getDailyStudyHours(settings, day);
+    if (hours > dailyLimit * 1.5) return "bg-[var(--must-bg)]/50";
+    if (hours > dailyLimit) return "bg-[var(--later-bg)]/50";
     return "";
   }
 
@@ -138,7 +140,7 @@ export default function CalendarGrid({
                 className={cn(
                   "card p-3",
                   isToday && "ring-2 ring-[var(--primary)]",
-                  dayTint(hours)
+                  dayTint(hours, d)
                 )}
               >
                 <div className="flex items-center justify-between mb-2">
@@ -223,7 +225,7 @@ export default function CalendarGrid({
                 "relative bg-[var(--surface)] p-1.5 sm:p-2 min-h-[96px] hover:bg-[var(--bg)] transition-colors",
                 !isCurrentMonth && "opacity-45",
                 isToday && "ring-2 ring-inset ring-[var(--primary)]",
-                dayTint(hours)
+                dayTint(hours, d)
               )}
             >
               <button

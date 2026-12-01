@@ -9,10 +9,11 @@ interface Props {
 }
 
 export default function ForecastChart({ weeks }: Props) {
+  const capacities = weeks.map((w) => w.capacity);
+  const hasMixedCapacities = new Set(capacities).size > 1;
   const capacity = weeks[0]?.capacity ?? 20;
   const maxHours = Math.max(
-    capacity * 1.4,
-    ...weeks.map((w) => w.hours * 1.15),
+    ...weeks.map((w) => Math.max(w.capacity * 1.3, w.hours * 1.15)),
     10
   );
   const capacityLinePct = Math.min((capacity / maxHours) * 100, 100);
@@ -25,7 +26,9 @@ export default function ForecastChart({ weeks }: Props) {
           <span>Planned hours per week</span>
           <span className="flex items-center gap-2">
             <span className="inline-block w-4 border-t-2 border-dashed border-[var(--text)]" />
-            Weekly capacity ({capacity} h)
+            {hasMixedCapacities
+              ? "Per-week capacity target"
+              : `Weekly capacity (${capacity} h)`}
           </span>
         </div>
 
@@ -35,23 +38,36 @@ export default function ForecastChart({ weeks }: Props) {
         >
           {/* Plot area: bars and capacity line share the exact same 0..maxHours coordinate box */}
           <div className="relative h-48 flex items-end justify-around gap-3 border-b border-[var(--border)]">
-            {/* Dashed capacity reference line */}
-            <div
-              className="absolute left-0 right-0 border-t-2 border-dashed border-[var(--text)]/50 pointer-events-none z-10"
-              style={{ bottom: `${capacityLinePct}%` }}
-            >
-              <span className="text-[10px] font-medium bg-[var(--surface)] px-1 text-[var(--muted)] -top-4 relative">
-                {capacity}h cap
-              </span>
-            </div>
+            {!hasMixedCapacities && (
+              <div
+                className="absolute left-0 right-0 border-t-2 border-dashed border-[var(--text)]/50 pointer-events-none z-10"
+                style={{ bottom: `${capacityLinePct}%` }}
+              >
+                <span className="text-[10px] font-medium bg-[var(--surface)] px-1 text-[var(--muted)] -top-4 relative">
+                  {capacity}h cap
+                </span>
+              </div>
+            )}
 
             {weeks.map((w) => {
               const heightPct = Math.min((w.hours / maxHours) * 100, 100);
+              const barCapPct = Math.min((w.capacity / maxHours) * 100, 100);
               return (
                 <div
                   key={w.weekStart}
-                  className="flex-1 flex flex-col items-center justify-end h-full"
+                  className="relative flex-1 flex flex-col items-center justify-end h-full"
                 >
+                  {hasMixedCapacities && (
+                    <div
+                      className="absolute left-1 right-1 border-t-2 border-dashed border-[var(--text)]/55 pointer-events-none z-10"
+                      style={{ bottom: `${barCapPct}%` }}
+                      title={`Capacity: ${w.capacity}h`}
+                    >
+                      <span className="text-[10px] font-medium bg-[var(--surface)] px-1 text-[var(--muted)] -top-4 relative">
+                        {w.capacity}h cap
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1 text-xs font-semibold text-[var(--text)] mb-1">
                     {w.crunch && (
                       <AlertTriangle
@@ -60,7 +76,10 @@ export default function ForecastChart({ weeks }: Props) {
                         aria-hidden="true"
                       />
                     )}
-                    <span>{w.hours}h</span>
+                    <span>
+                      {w.hours}h
+                      {hasMixedCapacities ? ` / ${w.capacity}h` : ""}
+                    </span>
                   </div>
                   <div
                     className={`w-full max-w-[64px] rounded-t-lg transition-all duration-300 ${

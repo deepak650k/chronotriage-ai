@@ -70,4 +70,26 @@ describe("buildForecast", () => {
     expect(suggestions).toHaveLength(1);
     expect(suggestions[0].startBy).toBe("2026-11-23");
   });
+
+  it("uses per-week weeklyOverrides for week capacity and start-early daily pace", () => {
+    const customSettings: Settings = {
+      ...settings,
+      weeklyCapacityHours: 20,
+      dailyStudyHours: 3,
+      weeklyOverrides: {
+        // Week 2 (2026-11-30) has lower capacity (5h) and 1h/day pace
+        "2026-11-30": { weeklyCapacityHours: 5, dailyStudyHours: 1 },
+      },
+    };
+    const tasks = [
+      mk({ id: "w2", title: "Lab project", dueDate: "2026-12-04", estimatedHours: 6, importance: 8 }),
+    ];
+    const { forecast, suggestions } = buildForecast(tasks, customSettings, TODAY);
+    expect(forecast[0].capacity).toBe(20);
+    expect(forecast[1].capacity).toBe(5);
+    expect(forecast[1].crunch).toBe(true);
+    expect(forecast[1].reasons[0]).toContain("6 h planned vs 5 h capacity");
+    // 6h at 1h/day + 2 buffer days = 8 days before 2026-12-04 -> 2026-11-26
+    expect(suggestions[0].startBy).toBe("2026-11-26");
+  });
 });

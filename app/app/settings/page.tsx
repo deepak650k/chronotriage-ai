@@ -3,21 +3,33 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Download, RotateCcw, Sparkles, AlertCircle, CheckCircle2, ShieldCheck, RefreshCw } from "lucide-react";
-import type { Settings } from "@/lib/types";
+import { addDays, format, parseISO } from "date-fns";
+import {
+  Download,
+  RotateCcw,
+  Sparkles,
+  AlertCircle,
+  CheckCircle2,
+  ShieldCheck,
+  RefreshCw,
+  CalendarRange,
+  X,
+} from "lucide-react";
+import type { Settings, WeekCapacityOverride } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { isReminderEmailVerified } from "@/lib/storage";
+import { getDailyStudyHours, getWeekCapacity, weekKeyFromDate, weekKeyOf } from "@/lib/triage";
 import { postVerifyOtp } from "@/lib/verifyClient";
 
 export default function SettingsPage() {
-  const { state, updateSettings, loadDemo, reset, isLoaded } = useApp();
+  const { state, updateSettings, loadDemo, reset, isLoaded, today } = useApp();
   const { showToast } = useToast();
   const [formKey, setFormKey] = useState(0);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
-  if (!isLoaded) {
+  if (!isLoaded || !today) {
     return (
       <div className="max-w-[720px] mx-auto px-4 md:px-6 lg:px-8 py-8 space-y-4">
         <div className="h-8 w-36 rounded bg-[var(--border)] animate-pulse" />
@@ -41,6 +53,7 @@ export default function SettingsPage() {
         key={formKey}
         initialSettings={state.settings}
         updateSettings={updateSettings}
+        today={today}
       />
 
       {/* Preferences */}
@@ -401,12 +414,342 @@ function EmailVerifyWidget({
   );
 }
 
+function validateBoundedNumber(
+  raw: string,
+  min: number,
+  max: number,
+  label: string
+): { valid: true; value: number } | { valid: false; error: string } {
+  const num = Number(raw);
+  if (!raw.trim() || Number.isNaN(num) || num < min || num > max) {
+    return { valid: false, error: `Enter ${label} between ${min} and ${max}.` };
+  }
+  return { valid: true, value: num };
+}
+
+function formatWeekRange(weekStartIso: string): string {
+  try {
+    const start = parseISO(weekStartIso);
+    const end = addDays(start, 6);
+    const sameYear = start.getFullYear() === end.getFullYear();
+    return sameYear
+      ? `${format(start, "d MMM")} – ${format(end, "d MMM yyyy")}`
+      : `${format(start, "d MMM yyyy")} – ${format(end, "d MMM yyyy")}`;
+  } catch {
+    return weekStartIso;
+  }
+}
+
+function WeekOverridesSection({
+  settings,
+  today,
+  onUpdate,
+}: {
+  settings: Settings;
+  today: Date;
+  onUpdate: (patch: Partial<Settings>) => void;
+}) {
+  const thisWeekKey = weekKeyFromDate(today);
+  const quickWeeks = Array.from({ length: 4 }, (_, idx) => {
+    const startDate = addDays(parseISO(thisWeekKey), idx * 7);
+    const key = weekKeyFromDate(startDate);
+    const shortLabel =
+      idx === 0 ? "This week" : idx === 1 ? "Next week" : `Week +${idx}`;
+    return {
+      key,
+      shortLabel,
+      dateSpan: `${format(startDate, "d MMM")} – ${format(addDays(startDate, 6), "d MMM")}`,
+    };
+  });
+
+  const [selectedWeekKey, setSelectedWeekKey] = useState<string>(thisWeekKey);
+  const [datePickerValue, setDatePickerValue] = useState<string>(thisWeekKey);
+  const overrides = settings.weeklyOverrides ?? {};
+  const activeOverride = overrides[selectedWeekKey];
+  const isCustomWeek = Boolean(
+    activeOverride &&
+      (activeOverride.weeklyCapacityHours !== undefined ||
+        activeOverride.dailyStudyHours !== undefined)
+  );
+
+  const effectiveWeekly = getWeekCapacity(settings, selectedWeekKey);
+  const effectiveDaily = getDailyStudyHours(settings, selectedWeekKey);
+
+  const [draftWeekly, setDraftWeekly] = useState<string | null>(null);
+  const [draftDaily, setDraftDaily] = useState<string | null>(null);
+  const [weekErrors, setWeekErrors] = useState<{ weekly?: string; daily?: string }>({});
+
+  const selectWeek = (weekStartKey: string, pickerDate?: string) => {
+    setSelectedWeekKey(weekStartKey);
+    setDatePickerValue(pickerDate ?? weekStartKey);
+    setWeekErrors({});
+    setDraftWeekly(null);
+    setDraftDaily(null);
+  };
+
+  const saveWeekField = (
+    field: keyof WeekCapacityOverride,
+    value: number
+  ) => {
+    const nextOverrides: Record<string, WeekCapacityOverride> = {
+      ...overrides,
+      [selectedWeekKey]: {
+        ...overrides[selectedWeekKey],
+        [field]: value,
+      },
+    };
+    onUpdate({ weeklyOverrides: nextOverrides });
+  };
+
+  const clearWeekOverride = (weekKey: string) => {
+    const nextOverrides = { ...overrides };
+    delete nextOverrides[weekKey];
+    onUpdate({ weeklyOverrides: nextOverrides });
+    if (weekKey === selectedWeekKey) {
+      setWeekErrors({});
+      setDraftWeekly(null);
+      setDraftDaily(null);
+    }
+  };
+
+  const handleWeekWeeklyChange = (val: string) => {
+    setDraftWeekly(val);
+    const res = validateBoundedNumber(val, 1, 80, "weekly hours");
+    if (!res.valid) {
+      setWeekErrors((e) => ({ ...e, weekly: res.error }));
+      return;
+    }
+    setWeekErrors((e) => ({ ...e, weekly: undefined }));
+    saveWeekField("weeklyCapacityHours", res.value);
+  };
+
+  const handleWeekDailyChange = (val: string) => {
+    setDraftDaily(val);
+    const res = validateBoundedNumber(val, 0.5, 16, "daily hours");
+    if (!res.valid) {
+      setWeekErrors((e) => ({ ...e, daily: res.error }));
+      return;
+    }
+    setWeekErrors((e) => ({ ...e, daily: undefined }));
+    saveWeekField("dailyStudyHours", res.value);
+  };
+
+  const savedOverrideEntries = Object.entries(overrides)
+    .filter(
+      ([, v]) =>
+        v.weeklyCapacityHours !== undefined || v.dailyStudyHours !== undefined
+    )
+    .sort(([a], [b]) => a.localeCompare(b));
+
+  return (
+    <div className="pt-4 border-t border-[var(--border)] space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text)] flex items-center gap-1.5">
+            <CalendarRange size={16} className="text-[var(--primary)]" aria-hidden="true" />
+            Custom limits for separate weeks
+          </h3>
+          <p className="text-xs text-[var(--muted)]">
+            Set different weekly capacity or daily study hours for exam weeks, trips, or lighter breaks.
+          </p>
+        </div>
+      </div>
+
+      {/* Quick 4-week selector + arbitrary week date picker */}
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-label="Select upcoming week">
+          {quickWeeks.map((w) => {
+            const selected = selectedWeekKey === w.key;
+            const hasCustom = Boolean(
+              overrides[w.key] &&
+                (overrides[w.key].weeklyCapacityHours !== undefined ||
+                  overrides[w.key].dailyStudyHours !== undefined)
+            );
+            return (
+              <button
+                key={w.key}
+                type="button"
+                onClick={() => selectWeek(w.key)}
+                className={`text-left px-3 py-2 rounded-xl border transition-colors focus-ring ${
+                  selected
+                    ? "border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--text)]"
+                    : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--primary)]/60"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-semibold">{w.shortLabel}</span>
+                  {hasCustom && (
+                    <span
+                      className="w-2 h-2 rounded-full bg-[var(--primary)] shrink-0"
+                      title="Custom capacity set"
+                    />
+                  )}
+                </div>
+                <span className="block text-[11px] text-[var(--muted)] mt-0.5">
+                  {w.dateSpan}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+          <label htmlFor="custom-week-picker" className="font-medium text-[var(--text)]">
+            Or pick any week:
+          </label>
+          <input
+            id="custom-week-picker"
+            type="date"
+            value={datePickerValue}
+            onChange={(e) => {
+              const raw = e.target.value;
+              if (!raw) return;
+              try {
+                const wk = weekKeyOf(raw);
+                selectWeek(wk, raw);
+              } catch {
+                // ignore partial input
+              }
+            }}
+            className="input w-auto min-h-[38px] text-xs py-1 px-2.5"
+          />
+        </div>
+      </div>
+
+      {/* Editor card for selected week */}
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-[var(--text)]">
+              Week of {formatWeekRange(selectedWeekKey)}
+            </p>
+            <p className="text-xs text-[var(--muted)]">
+              {isCustomWeek
+                ? "Custom limits active for this week across Dashboard, Calendar, and Forecast."
+                : `Currently using defaults (${settings.weeklyCapacityHours}h/wk, ${settings.dailyStudyHours}h/day).`}
+            </p>
+          </div>
+          {isCustomWeek ? (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--primary)]/15 text-[var(--primary)]">
+                Custom
+              </span>
+              <button
+                type="button"
+                onClick={() => clearWeekOverride(selectedWeekKey)}
+                className="text-xs text-[var(--muted)] hover:text-[var(--text)] underline underline-offset-2"
+              >
+                Use default
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--border)]/60 text-[var(--muted)]">
+              Default
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1">
+            <label htmlFor="week-override-weekly" className="label text-xs">
+              Weekly capacity hours (this week)
+            </label>
+            <input
+              id="week-override-weekly"
+              type="number"
+              min={1}
+              max={80}
+              step={1}
+              value={draftWeekly ?? String(effectiveWeekly)}
+              onChange={(e) => handleWeekWeeklyChange(e.target.value)}
+              onBlur={() => {
+                if (!weekErrors.weekly) setDraftWeekly(null);
+              }}
+              className="input"
+            />
+            {weekErrors.weekly && (
+              <p role="alert" className="text-xs text-[var(--must)] flex items-center gap-1">
+                <AlertCircle size={13} aria-hidden="true" />
+                {weekErrors.weekly}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="week-override-daily" className="label text-xs">
+              Daily study hours (this week)
+            </label>
+            <input
+              id="week-override-daily"
+              type="number"
+              min={0.5}
+              max={16}
+              step={0.5}
+              value={draftDaily ?? String(effectiveDaily)}
+              onChange={(e) => handleWeekDailyChange(e.target.value)}
+              onBlur={() => {
+                if (!weekErrors.daily) setDraftDaily(null);
+              }}
+              className="input"
+            />
+            {weekErrors.daily && (
+              <p role="alert" className="text-xs text-[var(--must)] flex items-center gap-1">
+                <AlertCircle size={13} aria-hidden="true" />
+                {weekErrors.daily}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Saved custom weeks list */}
+      {savedOverrideEntries.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-[var(--muted)]">
+            Customized weeks ({savedOverrideEntries.length})
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {savedOverrideEntries.map(([wk, ov]) => {
+              const wkHours = ov.weeklyCapacityHours ?? settings.weeklyCapacityHours;
+              const dyHours = ov.dailyStudyHours ?? settings.dailyStudyHours;
+              return (
+                <div
+                  key={wk}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() => selectWeek(wk)}
+                    className="hover:text-[var(--primary)] font-medium text-[var(--text)]"
+                  >
+                    {formatWeekRange(wk)} · {wkHours}h/wk, {dyHours}h/day
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => clearWeekOverride(wk)}
+                    aria-label={`Remove custom settings for week of ${wk}`}
+                    className="text-[var(--muted)] hover:text-[var(--must)] p-0.5 rounded"
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SettingsFields({
   initialSettings,
   updateSettings,
+  today,
 }: {
   initialSettings: Settings;
   updateSettings: (s: Partial<Settings>) => void;
+  today: Date;
 }) {
   const [weeklyCap, setWeeklyCap] = useState(
     String(initialSettings.weeklyCapacityHours)
@@ -422,8 +765,7 @@ function SettingsFields({
     email?: string;
   }>({});
 
-  // Mirror settings changes from parent into local state so the verify widget
-  // can call updateSettings and SettingsFields sees fresh values
+  // Mirror settings changes from parent into local state so child widgets see fresh values
   const handleUpdateSettings = (patch: Partial<Settings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
     updateSettings(patch);
@@ -431,30 +773,24 @@ function SettingsFields({
 
   const handleWeeklyChange = (val: string) => {
     setWeeklyCap(val);
-    const num = Number(val);
-    if (!val || isNaN(num) || num < 1 || num > 80) {
-      setErrors((e) => ({
-        ...e,
-        weeklyCap: "Enter weekly hours between 1 and 80.",
-      }));
+    const res = validateBoundedNumber(val, 1, 80, "weekly hours");
+    if (!res.valid) {
+      setErrors((e) => ({ ...e, weeklyCap: res.error }));
       return;
     }
     setErrors((e) => ({ ...e, weeklyCap: undefined }));
-    handleUpdateSettings({ weeklyCapacityHours: num });
+    handleUpdateSettings({ weeklyCapacityHours: res.value });
   };
 
   const handleDailyChange = (val: string) => {
     setDailyHours(val);
-    const num = Number(val);
-    if (!val || isNaN(num) || num < 0.5 || num > 16) {
-      setErrors((e) => ({
-        ...e,
-        dailyHours: "Enter daily hours between 0.5 and 16.",
-      }));
+    const res = validateBoundedNumber(val, 0.5, 16, "daily hours");
+    if (!res.valid) {
+      setErrors((e) => ({ ...e, dailyHours: res.error }));
       return;
     }
     setErrors((e) => ({ ...e, dailyHours: undefined }));
-    handleUpdateSettings({ dailyStudyHours: num });
+    handleUpdateSettings({ dailyStudyHours: res.value });
   };
 
   const handleEmailChange = (val: string) => {
@@ -494,7 +830,7 @@ function SettingsFields({
 
       <div className="space-y-1">
         <label htmlFor="weekly-capacity" className="label">
-          Weekly capacity hours
+          Default weekly capacity hours
         </label>
         <input
           id="weekly-capacity"
@@ -518,14 +854,14 @@ function SettingsFields({
           </p>
         ) : (
           <p id="weekly-help" className="text-xs text-[var(--muted)]">
-            1 to 80 hours per week (default 20). Controls your load meter and Safe to Skip overload check.
+            1 to 80 hours per week (default 20). Applies to all weeks without a custom override below.
           </p>
         )}
       </div>
 
       <div className="space-y-1">
         <label htmlFor="daily-hours" className="label">
-          Daily study hours
+          Default daily study hours
         </label>
         <input
           id="daily-hours"
@@ -549,10 +885,16 @@ function SettingsFields({
           </p>
         ) : (
           <p id="daily-help" className="text-xs text-[var(--muted)]">
-            0.5 to 16 hours per day (default 3). Used for calendar day tints and start-early suggestions.
+            0.5 to 16 hours per day (default 3). Used for calendar day tints and start-early suggestions unless overridden per week.
           </p>
         )}
       </div>
+
+      <WeekOverridesSection
+        settings={settings}
+        today={today}
+        onUpdate={handleUpdateSettings}
+      />
 
       <div className="space-y-1">
         <label htmlFor="reminder-email" className="label">

@@ -35,8 +35,37 @@ export const priorityScore = (
   hours: number
 ): number => (u * importance) / (1 + hours / 4);
 
+export const weekKeyFromDate = (date: Date): string =>
+  format(startOfISOWeek(date), "yyyy-MM-dd");
+
 export const weekKeyOf = (iso: string): string =>
   format(startOfISOWeek(parseISO(iso)), "yyyy-MM-dd");
+
+function resolveWeekKey(dateOrIso: Date | string): string | null {
+  try {
+    if (dateOrIso instanceof Date) {
+      return Number.isNaN(dateOrIso.getTime()) ? null : weekKeyFromDate(dateOrIso);
+    }
+    const parsed = parseISO(dateOrIso);
+    return Number.isNaN(parsed.getTime()) ? null : weekKeyFromDate(parsed);
+  } catch {
+    return null;
+  }
+}
+
+/** Returns effective weekly capacity hours for the week containing `dateOrIso`. */
+export function getWeekCapacity(settings: Settings, dateOrIso: Date | string): number {
+  const key = resolveWeekKey(dateOrIso);
+  if (!key) return settings.weeklyCapacityHours;
+  return settings.weeklyOverrides?.[key]?.weeklyCapacityHours ?? settings.weeklyCapacityHours;
+}
+
+/** Returns effective daily study hours for the week containing `dateOrIso`. */
+export function getDailyStudyHours(settings: Settings, dateOrIso: Date | string): number {
+  const key = resolveWeekKey(dateOrIso);
+  if (!key) return settings.dailyStudyHours;
+  return settings.weeklyOverrides?.[key]?.dailyStudyHours ?? settings.dailyStudyHours;
+}
 
 export function currentWeekHours(
   tasks: Task[],
@@ -71,7 +100,8 @@ export function triage(
     const u = urgency(days);
     const score = priorityScore(u, t.importance, t.estimatedHours);
     const weekHours = hoursByWeek.get(weekKeyOf(t.dueDate)) ?? 0;
-    const overloaded = weekHours > settings.weeklyCapacityHours;
+    const weekCapacity = getWeekCapacity(settings, t.dueDate);
+    const overloaded = weekHours > weekCapacity;
     const hasDependents = dependedOn.has(t.id);
 
     let suggested: Category = "later";

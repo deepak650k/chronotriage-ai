@@ -5,7 +5,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Volume2, Loader2 } from "lucide-react";
 import type { Settings, Task, TriageResult } from "@/lib/types";
-import { currentWeekHours } from "@/lib/triage";
+import { currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import { buildBriefingScript, type BriefingPayload } from "@/lib/briefingScript";
 
 interface Props {
@@ -29,17 +29,19 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
       .slice(0, 5)
       .map((t) => t.title);
     const skipTask = tasks.find((t) => results.get(t.id)?.category === "skip");
-    const weekHours = currentWeekHours(tasks, today);
+    const refDate = today ?? new Date();
+    const weekHours = currentWeekHours(tasks, refDate);
+    const weekCapacity = getWeekCapacity(settings, refDate);
     const loadRatio =
-      settings.weeklyCapacityHours > 0
-        ? Math.min(weekHours / settings.weeklyCapacityHours, 10)
+      weekCapacity > 0
+        ? Math.min(weekHours / weekCapacity, 10)
         : 0;
     return {
       mustDoTitles,
       loadRatio,
       skipTitle: skipTask?.title,
     };
-  }, [tasks, results, settings.weeklyCapacityHours, today]);
+  }, [tasks, results, settings, today]);
 
   const stateKey = useMemo(() => JSON.stringify(payload), [payload]);
   const transcript = useMemo(() => buildBriefingScript(payload), [payload]);

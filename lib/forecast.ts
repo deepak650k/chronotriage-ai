@@ -9,7 +9,7 @@ import {
   startOfISOWeek,
 } from "date-fns";
 import type { Settings, Task } from "./types";
-import { isOpen } from "./triage";
+import { getDailyStudyHours, getWeekCapacity, isOpen } from "./triage";
 
 export interface WeekForecast {
   weekStart: string;
@@ -63,16 +63,17 @@ export function buildForecast(
       return (i === 0 && d < ws) || (d >= ws && d <= we);
     });
     const hours = Math.round(inWeek.reduce((a, t) => a + t.estimatedHours, 0) * 10) / 10;
-    const ratio = s.weeklyCapacityHours > 0 ? hours / s.weeklyCapacityHours : 0;
+    const weekCapacity = getWeekCapacity(s, ws);
+    const ratio = weekCapacity > 0 ? hours / weekCapacity : 0;
     const dense = hasDenseWindow(inWeek);
     const reasons: string[] = [];
     if (ratio > 1)
-      reasons.push(`${hours} h planned vs ${s.weeklyCapacityHours} h capacity`);
+      reasons.push(`${hours} h planned vs ${weekCapacity} h capacity`);
     if (dense) reasons.push("Several important deadlines within 3 days");
     forecast.push({
       weekStart: format(ws, "yyyy-MM-dd"),
       hours,
-      capacity: s.weeklyCapacityHours,
+      capacity: weekCapacity,
       loadRatio: ratio,
       crunch: ratio > 1 || dense,
       reasons,
@@ -87,7 +88,8 @@ export function buildForecast(
     for (const id of week.taskIds) {
       const t = open.find((x) => x.id === id);
       if (!t || t.importance < 6) continue;
-      const daysNeeded = Math.ceil(t.estimatedHours / s.dailyStudyHours) + 2;
+      const dayCapacity = getDailyStudyHours(s, t.dueDate);
+      const daysNeeded = Math.ceil(t.estimatedHours / dayCapacity) + 2;
       const startDate = addDays(parseISO(t.dueDate), -daysNeeded);
       const startBy =
         differenceInCalendarDays(startDate, today) < 0

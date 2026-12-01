@@ -22,6 +22,7 @@ export function defaultSettings(): Settings {
   return {
     weeklyCapacityHours: 20,
     dailyStudyHours: 3,
+    weeklyOverrides: {},
     reminderEmail: "",
     verifiedReminderEmail: "",
     verifiedEmailToken: "",

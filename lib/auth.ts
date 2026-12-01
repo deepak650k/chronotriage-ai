@@ -516,6 +516,50 @@ export async function changeAccountPassword(params: {
   return commitNewPassword(params);
 }
 
+async function findAccountWithPassword(params: {
+  email: string;
+  password: string;
+  emptyMsg: string;
+  wrongMsg: string;
+}): Promise<
+  | { ok: true; email: string; target: StoredAccount; accounts: StoredAccount[] }
+  | { ok: false; error: string }
+> {
+  const email = params.email.trim().toLowerCase();
+  if (!isValidEmail(email)) {
+    return { ok: false, error: "Please enter a valid email address." };
+  }
+  if (!params.password) {
+    return { ok: false, error: params.emptyMsg };
+  }
+
+  const accounts = loadAccounts();
+  const target = accounts.find((a) => a.email === email);
+  if (!target) {
+    return { ok: false, error: "Account not found." };
+  }
+
+  const valid = await verifyPassword(params.password, target.passwordHash);
+  if (!valid) {
+    return { ok: false, error: params.wrongMsg };
+  }
+  return { ok: true, email, target, accounts };
+}
+
+/** Confirms an account's current password without modifying state. */
+export async function verifyAccountPassword(params: {
+  email: string;
+  password: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const check = await findAccountWithPassword({
+    email: params.email,
+    password: params.password,
+    emptyMsg: "Please enter your password to continue.",
+    wrongMsg: "Incorrect password. Please try again.",
+  });
+  return check.ok ? { ok: true } : check;
+}
+
 /**
  * Permanently deletes a local account after confirming its current password,
  * and clears any active session belonging to that account.
@@ -524,32 +568,20 @@ export async function deleteAccount(params: {
   email: string;
   password: string;
 }): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
-  const email = params.email.trim().toLowerCase();
-  if (!isValidEmail(email)) {
-    return { ok: false, error: "Please enter a valid email address." };
-  }
-  if (!params.password) {
-    return { ok: false, error: "Please enter your password to confirm deletion." };
-  }
+  const check = await findAccountWithPassword({
+    email: params.email,
+    password: params.password,
+    emptyMsg: "Please enter your password to confirm deletion.",
+    wrongMsg: "Incorrect password. Account was not deleted.",
+  });
+  if (!check.ok) return check;
 
-  const accounts = loadAccounts();
-  const idx = accounts.findIndex((a) => a.email === email);
-  if (idx === -1) {
-    return { ok: false, error: "Account not found." };
-  }
-
-  const target = accounts[idx];
-  const valid = await verifyPassword(params.password, target.passwordHash);
-  if (!valid) {
-    return { ok: false, error: "Incorrect password. Account was not deleted." };
-  }
-
-  saveAccounts(accounts.filter((a) => a.email !== email));
+  saveAccounts(check.accounts.filter((a) => a.email !== check.email));
 
   const active = getSessionUser();
-  if (active && active.email === email) {
+  if (active && active.email === check.email) {
     clearSessionUser();
   }
-  return { ok: true, userId: target.id };
+  return { ok: true, userId: check.target.id };
 }
 

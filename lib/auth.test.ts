@@ -12,6 +12,7 @@ import {
   changeAccountPassword,
   updateAccountProfile,
   deleteAccount,
+  verifyAccountPassword,
   validateDob,
 } from "./auth";
 
@@ -238,6 +239,18 @@ describe("auth", () => {
       password: STRONG_PASS,
     });
     expect(getSessionUser()?.email).toBe("rohan@college.edu");
+
+    const badPw = await verifyAccountPassword({
+      email: "rohan@college.edu",
+      password: "WrongPassword1!",
+    });
+    expect(badPw.ok).toBe(false);
+
+    const okPw = await verifyAccountPassword({
+      email: "rohan@college.edu",
+      password: STRONG_PASS,
+    });
+    expect(okPw.ok).toBe(true);
 
     const bad = await deleteAccount({
       email: "rohan@college.edu",

@@ -31,6 +31,7 @@ import {
   hasAccount,
   resetAccountPassword,
   changeAccountPassword,
+  verifyAccountPassword,
   GENDER_LABELS,
   type Gender,
 } from "@/lib/auth";
@@ -144,7 +145,16 @@ export default function LoginPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePw, setDeletePw] = useState("");
   const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const [deleteChallenge, setDeleteChallenge] = useState<string | null>(null);
+  const [deleteOtp, setDeleteOtp] = useState("");
   const [deleting, setDeleting] = useState(false);
+
+  const resetDeleteState = () => {
+    setDeletePw("");
+    setDeleteErr(null);
+    setDeleteChallenge(null);
+    setDeleteOtp("");
+  };
 
   const todayIso = today ? today.toISOString().slice(0, 10) : undefined;
 
@@ -470,22 +480,84 @@ export default function LoginPage() {
       showToast("Profile updated.");
     };
 
-    const handleDeleteAccount = async (e: React.FormEvent) => {
-      e.preventDefault();
+    const sendDeleteOtp = async () => {
       setDeleteErr(null);
       setDeleting(true);
       try {
-        const res = await deleteAccount(deletePw);
-        if (!res.ok) {
-          setDeleteErr(res.error);
+        const pwCheck = await verifyAccountPassword({
+          email: user.email,
+          password: deletePw,
+        });
+        if (!pwCheck.ok) {
+          setDeleteErr(pwCheck.error);
           return;
         }
-        setDeletePw("");
+
+        const { res, data } = await postVerifyOtp<{
+          challengeToken?: string;
+          error?: string;
+        }>({ action: "send", email: user.email });
+
+        if (!res.ok || !data.challengeToken) {
+          setDeleteErr(data.error ?? "Could not send verification code. Please try again.");
+          return;
+        }
+
+        setDeleteChallenge(data.challengeToken);
+        setDeleteOtp("");
+        showToast(`Verification code sent to ${user.email}.`);
+      } catch {
+        setDeleteErr("Could not reach verification server. Please try again.");
+      } finally {
+        setDeleting(false);
+      }
+    };
+
+    const handleStartDeleteOtp = async (e: React.FormEvent) => {
+      e.preventDefault();
+      await sendDeleteOtp();
+    };
+
+    const handleConfirmDeleteOtp = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setDeleteErr(null);
+      if (!deleteChallenge) return;
+      if (!/^\d{6}$/.test(deleteOtp.trim())) {
+        setDeleteErr("Please enter the 6-digit code sent to your email.");
+        return;
+      }
+
+      setDeleting(true);
+      try {
+        const { res, data } = await postVerifyOtp<{
+          verifiedToken?: string;
+          error?: string;
+        }>({
+          action: "confirm",
+          email: user.email,
+          code: deleteOtp.trim(),
+          challengeToken: deleteChallenge,
+        });
+
+        if (!res.ok || !data.verifiedToken) {
+          setDeleteErr(data.error ?? "Incorrect verification code. Please try again.");
+          return;
+        }
+
+        const delRes = await deleteAccount(deletePw);
+        if (!delRes.ok) {
+          setDeleteErr(delRes.error);
+          return;
+        }
+
+        resetDeleteState();
         setDeleteOpen(false);
         setName("");
         setEmail("");
         setPassword("");
-        showToast("Your account and profile tasks have been deleted.");
+        showToast("Your account and profile tasks have been permanently deleted.");
+      } catch {
+        setDeleteErr("Could not verify deletion code. Please try again.");
       } finally {
         setDeleting(false);
       }
@@ -612,8 +684,7 @@ export default function LoginPage() {
                     setDeleteOpen((v) => !v);
                     setEditOpen(false);
                     setChangeOpen(false);
-                    setDeletePw("");
-                    setDeleteErr(null);
+                    resetDeleteState();
                   }}
                   aria-expanded={deleteOpen}
                   className={cn(
@@ -812,8 +883,7 @@ export default function LoginPage() {
                     type="button"
                     onClick={() => {
                       setDeleteOpen(false);
-                      setDeletePw("");
-                      setDeleteErr(null);
+                      resetDeleteState();
                     }}
                     className="text-xs text-[var(--muted)] hover:text-[var(--text)]"
                   >
@@ -823,53 +893,79 @@ export default function LoginPage() {
                 <p className="text-xs text-[var(--muted)] leading-relaxed">
                   This permanently removes your account (<strong className="text-[var(--text)]">{user.email}</strong>) and all tasks and settings stored for this profile in this browser. This cannot be undone.
                 </p>
-                <form onSubmit={handleDeleteAccount} noValidate className="space-y-4">
-                  <div className="space-y-1">
-                    <label htmlFor="delete-pw" className="label">
-                      Confirm your password
-                    </label>
-                    <input
-                      id="delete-pw"
-                      type="password"
-                      autoComplete="current-password"
-                      value={deletePw}
-                      onChange={(e) => setDeletePw(e.target.value)}
-                      placeholder="Enter your password to confirm"
-                      className="input"
-                      required
-                    />
-                  </div>
-                  {deleteErr && (
-                    <p
-                      role="alert"
-                      className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
-                    >
-                      <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-                      <span>{deleteErr}</span>
+
+                {!deleteChallenge ? (
+                  <form onSubmit={handleStartDeleteOtp} noValidate className="space-y-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--must)]">
+                      Step 1 of 2 · Confirm password &amp; send email OTP
                     </p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="submit"
-                      disabled={deleting}
-                      className="btn-danger text-sm gap-1.5"
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                      {deleting ? "Deleting…" : "Permanently delete account"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeleteOpen(false);
-                        setDeletePw("");
-                        setDeleteErr(null);
-                      }}
-                      className="btn-secondary text-sm"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
+                    <div className="space-y-1">
+                      <label htmlFor="delete-pw" className="label">
+                        Confirm your password
+                      </label>
+                      <input
+                        id="delete-pw"
+                        type="password"
+                        autoComplete="current-password"
+                        value={deletePw}
+                        onChange={(e) => setDeletePw(e.target.value)}
+                        placeholder="Enter your password to continue"
+                        className="input"
+                        required
+                      />
+                    </div>
+                    {deleteErr && (
+                      <p
+                        role="alert"
+                        className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                      >
+                        <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                        <span>{deleteErr}</span>
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="submit"
+                        disabled={deleting}
+                        className="btn-danger text-sm gap-1.5"
+                      >
+                        <ShieldCheck size={14} aria-hidden="true" />
+                        {deleting ? "Sending OTP…" : "Send verification OTP"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteOpen(false);
+                          resetDeleteState();
+                        }}
+                        className="btn-secondary text-sm"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <OtpStepForm
+                    stepLabel="Step 2 of 2 · Verify email OTP to delete account"
+                    email={user.email}
+                    inputId="delete-otp"
+                    code={deleteOtp}
+                    onCodeChange={setDeleteOtp}
+                    error={deleteErr}
+                    submitting={deleting}
+                    submitLabel="Verify OTP & delete account"
+                    submittingLabel="Verifying & deleting…"
+                    backLabel="Back"
+                    danger
+                    onSubmit={handleConfirmDeleteOtp}
+                    onResend={sendDeleteOtp}
+                    onBack={() => {
+                      setDeleteChallenge(null);
+                      setDeleteOtp("");
+                      setDeleteErr(null);
+                    }}
+                  />
+                )}
               </section>
             )}
 
@@ -1414,6 +1510,7 @@ function OtpStepForm({
   submitLabel,
   submittingLabel,
   backLabel,
+  danger = false,
   onSubmit,
   onResend,
   onBack,
@@ -1428,6 +1525,7 @@ function OtpStepForm({
   submitLabel: string;
   submittingLabel: string;
   backLabel: string;
+  danger?: boolean;
   onSubmit: (e: React.FormEvent) => void;
   onResend: () => void;
   onBack: () => void;
@@ -1435,7 +1533,12 @@ function OtpStepForm({
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4">
       <div className="space-y-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+        <p
+          className={cn(
+            "text-[11px] font-semibold uppercase tracking-wider",
+            danger ? "text-[var(--must)]" : "text-[var(--primary)]"
+          )}
+        >
           {stepLabel}
         </p>
         <p className="text-xs text-[var(--muted)]">
@@ -1476,7 +1579,7 @@ function OtpStepForm({
       <button
         type="submit"
         disabled={submitting || code.length !== 6}
-        className="btn-primary w-full gap-2"
+        className={cn(danger ? "btn-danger" : "btn-primary", "w-full gap-2")}
       >
         <ShieldCheck size={16} aria-hidden="true" />
         {submitting ? submittingLabel : submitLabel}

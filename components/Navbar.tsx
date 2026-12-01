@@ -29,7 +29,7 @@ const LINKS = [
   { href: "/app/tasks", label: "Tasks" },
   { href: "/app/forecast", label: "Forecast" },
   { href: "/app/settings", label: "Settings" },
-  { href: "/how-to-use", label: "Guide" },
+  { href: "/how-to-use", label: "How to Use" },
 ];
 
 export default function Navbar() {

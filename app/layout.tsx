@@ -23,10 +23,36 @@ const inter = Inter({
   display: "swap",
 });
 
+const SITE_URL = "https://chronotriage-ai.vercel.app";
+const SITE_TITLE = "ChronoTriage AI — Calm deadline & priority calendar for students";
+const SITE_DESC =
+  "Calm student deadline planner: sorts tasks into Must Do, Schedule Later, or Safe to Skip with clear reasons.";
+
 export const metadata: Metadata = {
-  title: "ChronoTriage AI — Calm deadline & priority calendar for students",
-  description:
-    "Turn overlapping deadlines into a calm, prioritised plan: Must Do, Schedule Later, or Safe to Skip, with a clear reason for every call.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESC,
+  openGraph: {
+    type: "website",
+    url: SITE_URL,
+    siteName: "ChronoTriage AI",
+    title: SITE_TITLE,
+    description: SITE_DESC,
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "ChronoTriage AI — Must Do, Schedule Later, or Safe to Skip deadline planner",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESC,
+    images: ["/og-image.png"],
+  },
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

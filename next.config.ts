@@ -67,6 +67,11 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      {
+        // Allow external social previewers (WhatsApp, LinkedIn, X, opengraph.xyz) to load the OG image
+        source: "/og-image.png",
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
+      },
     ];
   },
 };

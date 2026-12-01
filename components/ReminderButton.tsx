@@ -4,8 +4,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Mail, ShieldAlert } from "lucide-react";
 import type { Task, TriageResult, Settings } from "@/lib/types";
+import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import { currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import { isReminderEmailVerified } from "@/lib/storage";
@@ -19,6 +21,8 @@ interface Props {
 }
 
 export default function ReminderButton({ settings, tasks, results, today }: Props) {
+  const router = useRouter();
+  const { updateSettings } = useApp();
   const { showToast } = useToast();
   const [sending, setSending] = useState(false);
 
@@ -90,8 +94,18 @@ export default function ReminderButton({ settings, tasks, results, today }: Prop
         showToast("Slow down a little and try again.");
         return;
       }
-      if (res.status === 403) {
-        showToast("Email not verified. Please verify your email in Settings.");
+      if (res.status === 403 || res.status === 400) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        updateSettings({ verifiedReminderEmail: "", verifiedEmailToken: "" });
+        showToast(
+          errData.error
+            ? `${errData.error} Please verify once in Settings.`
+            : "Email verification expired or changed. Please verify once in Settings.",
+          {
+            label: "Verify now",
+            onClick: () => router.push("/app/settings#reminder-email"),
+          }
+        );
         return;
       }
       if (!res.ok) {

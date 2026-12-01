@@ -119,8 +119,10 @@ export default function LoginPage() {
 
   // OTP reset state (used when mode === "reset")
   const [resetChallenge, setResetChallenge] = useState<string | null>(null);
+  const [resetVerified, setResetVerified] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   // Signed-in profile edit & change-password state
@@ -142,8 +144,10 @@ export default function LoginPage() {
     setMode(next);
     setError(null);
     setResetChallenge(null);
+    setResetVerified(false);
     setOtpCode("");
     setNewPassword("");
+    setConfirmNewPassword("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -223,6 +227,7 @@ export default function LoginPage() {
         return;
       }
       setResetChallenge(data.challengeToken);
+      setResetVerified(false);
       setOtpCode("");
       showToast(`Verification code sent to ${normalized}.`);
     } catch {
@@ -232,18 +237,13 @@ export default function LoginPage() {
     }
   };
 
-  const handleConfirmReset = async (e: React.FormEvent) => {
+  const handleVerifyResetOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     if (!resetChallenge) return;
     if (!/^\d{6}$/.test(otpCode.trim())) {
       setError("Please enter the 6-digit code sent to your email.");
-      return;
-    }
-    const pwErr = validatePasswordStrength(newPassword);
-    if (pwErr) {
-      setError(pwErr);
       return;
     }
 
@@ -265,6 +265,35 @@ export default function LoginPage() {
         return;
       }
 
+      setResetVerified(true);
+      setNewPassword("");
+      setConfirmNewPassword("");
+      showToast("Code verified! Now create your new password.");
+    } catch {
+      setError("Could not reach verification server. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!resetVerified) return;
+    const pwErr = validatePasswordStrength(newPassword);
+    if (pwErr) {
+      setError(pwErr);
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError("Passwords do not match. Please enter the same password twice.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const normalized = email.trim().toLowerCase();
       const resetRes = await resetAccountPassword({
         email: normalized,
         newPassword,
@@ -274,17 +303,14 @@ export default function LoginPage() {
         return;
       }
 
-      // Sign the user in cleanly with their new password
       const loginRes = await login(normalized, newPassword, false);
       if (loginRes.ok) {
-        showToast("Password reset! You are now signed in.");
+        showToast("Password updated! You are now signed in.");
         router.push("/app");
       } else {
-        showToast("Password reset! Please sign in with your new password.");
+        showToast("Password updated! Please sign in with your new password.");
         switchMode("signin");
       }
-    } catch {
-      setError("Could not reach verification server. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -950,6 +976,9 @@ export default function LoginPage() {
           </>
         ) : !resetChallenge ? (
           <form onSubmit={handleSendResetCode} noValidate className="space-y-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+              Step 1 of 3 · Verify email address
+            </p>
             <div className="space-y-1">
               <label htmlFor="reset-email" className="label">
                 Registered email address
@@ -1004,11 +1033,17 @@ export default function LoginPage() {
               Back to sign in
             </button>
           </form>
-        ) : (
-          <form onSubmit={handleConfirmReset} noValidate className="space-y-4">
-            <p className="text-xs text-[var(--muted)]">
-              Enter the 6-digit code sent to <strong className="text-[var(--text)]">{email}</strong> and pick a new password.
-            </p>
+        ) : !resetVerified ? (
+          <form onSubmit={handleVerifyResetOtp} noValidate className="space-y-4">
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                Step 2 of 3 · Verify OTP
+              </p>
+              <p className="text-xs text-[var(--muted)]">
+                Enter the 6-digit verification code sent to{" "}
+                <strong className="text-[var(--text)]">{email}</strong>.
+              </p>
+            </div>
 
             <div className="space-y-1">
               <label htmlFor="reset-otp" className="label">
@@ -1027,6 +1062,53 @@ export default function LoginPage() {
                 className="input text-center tracking-widest font-mono"
                 required
               />
+            </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+              >
+                <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting || otpCode.length !== 6}
+              className="btn-primary w-full gap-2"
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              {submitting ? "Verifying code…" : "Verify code"}
+            </button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={() => handleSendResetCode()}
+                disabled={submitting}
+                className="text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
+              >
+                Resend code
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode("signin")}
+                className="text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded px-1 py-0.5"
+              >
+                Back to sign in
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleSaveNewPassword} noValidate className="space-y-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+              Step 3 of 3 · Create new password
+            </p>
+            <div className="p-3 rounded-xl bg-[var(--skip-bg)]/60 border border-[var(--skip)]/25 flex items-center gap-2 text-xs text-[var(--skip)] font-medium">
+              <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
+              <span>OTP verified for {email.trim().toLowerCase()} — create your new password.</span>
             </div>
 
             <div className="space-y-1">
@@ -1065,6 +1147,29 @@ export default function LoginPage() {
               <PasswordStrengthMeter password={newPassword} />
             </div>
 
+            <div className="space-y-1">
+              <label htmlFor="reset-confirm-password" className="label">
+                Confirm new password
+              </label>
+              <div className="relative">
+                <Lock
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="reset-confirm-password"
+                  type={showNewPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="input pl-9"
+                  required
+                />
+              </div>
+            </div>
+
             {error && (
               <p
                 role="alert"
@@ -1081,26 +1186,17 @@ export default function LoginPage() {
               className="btn-primary w-full gap-2"
             >
               <KeyRound size={16} aria-hidden="true" />
-              {submitting ? "Resetting…" : "Reset password & sign in"}
+              {submitting ? "Updating password…" : "Create new password & sign in"}
             </button>
 
-            <div className="flex items-center justify-between text-xs pt-1">
-              <button
-                type="button"
-                onClick={() => handleSendResetCode()}
-                disabled={submitting}
-                className="text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
-              >
-                Resend code
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode("signin")}
-                className="text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded px-1 py-0.5"
-              >
-                Back to sign in
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => switchMode("signin")}
+              className="btn-secondary w-full gap-1.5 text-sm"
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              Back to sign in
+            </button>
           </form>
         )}
 

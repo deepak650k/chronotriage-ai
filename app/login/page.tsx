@@ -19,11 +19,7 @@ import {
   LogOut,
   KeyRound,
   ShieldCheck,
-  ShieldAlert,
-  Calendar,
   ListTodo,
-  Sparkles,
-  LockKeyhole,
 } from "lucide-react";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
@@ -37,7 +33,6 @@ import {
   GENDER_LABELS,
   type Gender,
 } from "@/lib/auth";
-import { isReminderEmailVerified } from "@/lib/storage";
 import { currentWeekHours, isOpen } from "@/lib/triage";
 import { postVerifyOtp } from "@/lib/verifyClient";
 import { cn, formatDate } from "@/lib/utils";
@@ -339,7 +334,6 @@ export default function LoginPage() {
     const loadPct = Math.min(Math.round((weekHours / cap) * 100), 100);
     const overloaded = weekHours > cap;
 
-    const emailVerified = isReminderEmailVerified(state.settings);
     const initial = (user.name.trim()[0] ?? "S").toUpperCase();
     const genderLabel = user.gender ? GENDER_LABELS[user.gender] : "";
     const formattedDob = user.dob ? formatDate(user.dob) : "Not added";
@@ -708,90 +702,6 @@ export default function LoginPage() {
                   <p className="text-2xl font-bold text-[var(--text)] mt-1 tabular-nums">{skipCount}</p>
                   <p className="text-[11px] text-[var(--muted)]">Protected bandwidth</p>
                 </Link>
-              </div>
-            </section>
-
-            {/* Email Verification & Security Card */}
-            <section className="card p-6 space-y-4" aria-labelledby="security-status-heading">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <LockKeyhole size={18} className="text-[var(--primary)]" aria-hidden="true" />
-                  <h2 id="security-status-heading" className="text-base font-bold text-[var(--text)]">
-                    Reminders &amp; Security
-                  </h2>
-                </div>
-                <Link
-                  href="/app/settings"
-                  className="text-xs font-medium text-[var(--primary)] hover:underline flex items-center gap-1"
-                >
-                  <Calendar size={13} aria-hidden="true" />
-                  Configure Settings
-                </Link>
-              </div>
-
-              {/* Email status callout */}
-              {emailVerified ? (
-                <div className="p-3.5 rounded-xl bg-[var(--skip-bg)]/60 border border-[var(--skip)]/25 flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ShieldCheck size={18} className="text-[var(--skip)] shrink-0" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--text)]">
-                        Reminder email verified
-                      </p>
-                      <p className="text-xs text-[var(--muted)] truncate">
-                        {state.settings.reminderEmail}
-                      </p>
-                    </div>
-                  </div>
-                  <Link
-                    href="/app/settings#reminder-email"
-                    className="text-xs font-medium text-[var(--skip)] hover:underline whitespace-nowrap"
-                  >
-                    Manage →
-                  </Link>
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-xl bg-[var(--later-bg)]/60 border border-[var(--later)]/25 flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ShieldAlert size={18} className="text-[var(--later)] shrink-0" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--text)]">
-                        Email verification pending
-                      </p>
-                      <p className="text-xs text-[var(--muted)] truncate">
-                        {state.settings.reminderEmail
-                          ? `Confirm ${state.settings.reminderEmail} via 6-digit OTP to enable reminders.`
-                          : "Add & verify your email to enable daily plan reminders."}
-                      </p>
-                    </div>
-                  </div>
-                  <Link
-                    href="/app/settings#reminder-email"
-                    className="btn-secondary text-xs min-h-[36px] px-3 whitespace-nowrap"
-                  >
-                    Verify email →
-                  </Link>
-                </div>
-              )}
-
-              {/* Active security controls */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[var(--muted)]">
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
-                  <ShieldCheck size={14} className="text-[var(--skip)] shrink-0" aria-hidden="true" />
-                  <span>PBKDF2-SHA256 (100k rounds)</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
-                  <ShieldCheck size={14} className="text-[var(--skip)] shrink-0" aria-hidden="true" />
-                  <span>5-attempt brute-force lockout</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
-                  <Sparkles size={14} className="text-[var(--primary)] shrink-0" aria-hidden="true" />
-                  <span>Per-user isolated browser slot</span>
-                </div>
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
-                  <Clock size={14} className="text-[var(--primary)] shrink-0" aria-hidden="true" />
-                  <span>Auto-expiring 8h session</span>
-                </div>
               </div>
             </section>
           </div>

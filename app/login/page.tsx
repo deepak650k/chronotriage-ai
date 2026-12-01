@@ -19,6 +19,9 @@ import {
   LogOut,
   KeyRound,
   ShieldCheck,
+  ShieldAlert,
+  Calendar,
+  ListTodo,
 } from "lucide-react";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
@@ -29,6 +32,8 @@ import {
   resetAccountPassword,
   changeAccountPassword,
 } from "@/lib/auth";
+import { isReminderEmailVerified } from "@/lib/storage";
+import { isOpen } from "@/lib/triage";
 import { postVerifyOtp } from "@/lib/verifyClient";
 import { cn } from "@/lib/utils";
 
@@ -98,7 +103,7 @@ function PasswordStrengthMeter({ password }: { password: string }) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, login, register, logout, isLoaded } = useApp();
+  const { user, state, triageResults, login, register, logout, isLoaded } = useApp();
   const { showToast } = useToast();
 
   const [mode, setMode] = useState<AuthMode>("signin");
@@ -304,56 +309,125 @@ export default function LoginPage() {
   }
 
   if (user) {
+    const openCount = state.tasks.filter(isOpen).length;
+    const mustCount = Array.from(triageResults.values()).filter((r) => r.category === "must").length;
+    const emailVerified = isReminderEmailVerified(state.settings);
+    const initial = (user.name.trim()[0] ?? "S").toUpperCase();
+
     return (
-      <div className="max-w-[480px] mx-auto px-4 py-12">
-        <div className="card p-6 sm:p-8 space-y-5">
-          <div className="flex items-center gap-3">
-            <span className="w-11 h-11 rounded-full bg-[var(--skip-bg)] text-[var(--skip)] flex items-center justify-center shrink-0">
-              <CheckCircle2 size={22} aria-hidden="true" />
-            </span>
-            <div>
-              <h1 className="text-xl font-bold text-[var(--text)]">
-                Signed in as {user.name}
-              </h1>
-              <p className="text-sm text-[var(--muted)]">{user.email}</p>
+      <div className="max-w-[540px] mx-auto px-4 py-10 md:py-14 space-y-5">
+        <div className="card overflow-hidden">
+          {/* Header banner */}
+          <div className="px-6 py-5 bg-[var(--primary)]/8 border-b border-[var(--border)] flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <span className="w-12 h-12 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-heading font-bold text-lg flex items-center justify-center shrink-0">
+                {initial}
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xl font-bold text-[var(--text)] truncate">
+                    {user.name}
+                  </h1>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--skip-bg)] text-[var(--skip)]">
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    Active session
+                  </span>
+                </div>
+                <p className="text-sm text-[var(--muted)] truncate">{user.email}</p>
+              </div>
             </div>
           </div>
 
-          <p className="text-sm text-[var(--muted)]">
-            Your planner is personalized and ready. Daily email reminders use your saved email address whenever you click{" "}
-            <strong className="text-[var(--text)]">Email me today&apos;s plan</strong> on the Dashboard.
-          </p>
+          <div className="p-6 space-y-5">
+            {/* Live workspace snapshot */}
+            <div className="grid grid-cols-3 gap-3">
+              <Link
+                href="/app/tasks"
+                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-colors"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+                  <ListTodo size={13} aria-hidden="true" />
+                  Open tasks
+                </div>
+                <p className="text-lg font-bold text-[var(--text)] mt-1 tabular-nums">{openCount}</p>
+                <p className="text-[11px] text-[var(--must)] font-medium">
+                  {mustCount} Must Do
+                </p>
+              </Link>
 
-          <div className="flex flex-wrap gap-3 pt-1">
-            <Link href="/app" className="btn-primary gap-2 flex-1">
-              Open dashboard
-              <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setChangeOpen((v) => !v);
-                setChangeErr(null);
-              }}
-              className="btn-secondary gap-1.5"
-            >
-              <KeyRound size={16} aria-hidden="true" />
-              Change password
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                logout();
-                showToast("Signed out.");
-              }}
-              className="btn-secondary gap-1.5"
-            >
-              <LogOut size={16} aria-hidden="true" />
-              Sign out
-            </button>
-          </div>
+              <Link
+                href="/app/settings"
+                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-colors"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+                  <Calendar size={13} aria-hidden="true" />
+                  Capacity
+                </div>
+                <p className="text-lg font-bold text-[var(--text)] mt-1 tabular-nums">
+                  {state.settings.weeklyCapacityHours}h
+                </p>
+                <p className="text-[11px] text-[var(--muted)]">per week</p>
+              </Link>
 
-          {changeOpen && (
+              <Link
+                href="/app/settings#reminder-email"
+                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-colors"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
+                  {emailVerified ? (
+                    <ShieldCheck size={13} className="text-[var(--skip)]" aria-hidden="true" />
+                  ) : (
+                    <ShieldAlert size={13} className="text-amber-500" aria-hidden="true" />
+                  )}
+                  Reminders
+                </div>
+                <p
+                  className={cn(
+                    "text-sm font-bold mt-1.5",
+                    emailVerified ? "text-[var(--skip)]" : "text-amber-600 dark:text-amber-400"
+                  )}
+                >
+                  {emailVerified ? "Verified" : "Verify email"}
+                </p>
+                <p className="text-[11px] text-[var(--muted)] truncate">
+                  {state.settings.reminderEmail || "Not set"}
+                </p>
+              </Link>
+            </div>
+
+            {/* Actions — clean single-line layout */}
+            <div className="space-y-2.5">
+              <Link href="/app" className="btn-primary w-full gap-2 whitespace-nowrap">
+                Open dashboard
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChangeOpen((v) => !v);
+                    setChangeErr(null);
+                  }}
+                  className="btn-secondary gap-1.5 text-sm whitespace-nowrap"
+                >
+                  <KeyRound size={15} aria-hidden="true" />
+                  Change password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    showToast("Signed out.");
+                  }}
+                  className="btn-secondary gap-1.5 text-sm whitespace-nowrap"
+                >
+                  <LogOut size={15} aria-hidden="true" />
+                  Sign out
+                </button>
+              </div>
+            </div>
+
+            {changeOpen && (
             <form
               onSubmit={handleChangePassword}
               noValidate
@@ -420,7 +494,12 @@ export default function LoginPage() {
               </div>
             </form>
           )}
+          </div>
         </div>
+
+        <p className="text-xs text-center text-[var(--muted)] px-2">
+          Private browser storage · PBKDF2-SHA256 encryption · 8h session protection
+        </p>
       </div>
     );
   }

@@ -343,3 +343,71 @@ export async function loginAccount(params: {
   return { ok: true, user };
 }
 
+/** Returns true if a local account exists for this email address. */
+export function hasAccount(rawEmail: string): boolean {
+  const email = rawEmail.trim().toLowerCase();
+  if (!isValidEmail(email)) return false;
+  return loadAccounts().some((a) => a.email === email);
+}
+
+async function commitNewPassword(params: {
+  email: string;
+  newPassword: string;
+  currentPassword?: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const email = params.email.trim().toLowerCase();
+  if (!isValidEmail(email)) {
+    return { ok: false, error: "Please enter a valid email address." };
+  }
+
+  const pwError = validatePasswordStrength(params.newPassword);
+  if (pwError) return { ok: false, error: pwError };
+
+  const accounts = loadAccounts();
+  const idx = accounts.findIndex((a) => a.email === email);
+  if (idx === -1) {
+    return { ok: false, error: "No account found with this email on this browser." };
+  }
+
+  if (params.currentPassword !== undefined) {
+    const valid = await verifyPassword(params.currentPassword, accounts[idx].passwordHash);
+    if (!valid) {
+      return { ok: false, error: "Current password is incorrect." };
+    }
+  }
+
+  accounts[idx] = {
+    ...accounts[idx],
+    passwordHash: await hashPassword(params.newPassword),
+    failedAttempts: 0,
+    lockedUntil: null,
+  };
+  saveAccounts(accounts);
+  return { ok: true };
+}
+
+/**
+ * Resets a local account's password after the caller verified email ownership
+ * via OTP (/api/reminders/verify). Clears any brute-force lockout counters.
+ */
+export function resetAccountPassword(params: {
+  email: string;
+  newPassword: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  return commitNewPassword({ email: params.email, newPassword: params.newPassword });
+}
+
+/**
+ * Changes password for a signed-in account after verifying the current password.
+ */
+export async function changeAccountPassword(params: {
+  email: string;
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!params.currentPassword) {
+    return { ok: false, error: "Please enter your current password." };
+  }
+  return commitNewPassword(params);
+}
+

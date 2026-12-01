@@ -1,4 +1,4 @@
-// app/login/page.tsx – Student Sign In & Create Account page with Zapier reminder email opt-in
+// app/login/page.tsx – Student Sign In, Create Account, OTP Password Reset & Change Password
 
 "use client";
 
@@ -13,16 +13,88 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  ArrowLeft,
   AlertCircle,
   CheckCircle2,
   LogOut,
+  KeyRound,
+  ShieldCheck,
 } from "lucide-react";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
-import { isValidEmail, validatePasswordStrength } from "@/lib/auth";
+import {
+  isValidEmail,
+  validatePasswordStrength,
+  hasAccount,
+  resetAccountPassword,
+  changeAccountPassword,
+} from "@/lib/auth";
+import { postVerifyOtp } from "@/lib/verifyClient";
 import { cn } from "@/lib/utils";
 
-type AuthMode = "signin" | "signup";
+type AuthMode = "signin" | "signup" | "reset";
+
+function PasswordStrengthMeter({ password }: { password: string }) {
+  if (!password) return null;
+  const checks = [
+    password.length >= 8,
+    /[A-Z]/.test(password),
+    /[a-z]/.test(password),
+    /[0-9]/.test(password),
+    /[^A-Za-z0-9]/.test(password),
+  ];
+  const passed = checks.filter(Boolean).length;
+  const labels = ["Weak", "Weak", "Fair", "Good", "Strong", "Very strong"];
+  const colors = [
+    "bg-red-500",
+    "bg-red-400",
+    "bg-yellow-400",
+    "bg-lime-400",
+    "bg-green-500",
+    "bg-green-600",
+  ];
+  return (
+    <div className="mt-1.5 space-y-1">
+      <div className="flex gap-1">
+        {checks.map((ok, i) => (
+          <div
+            key={i}
+            className={cn(
+              "h-1 flex-1 rounded-full transition-all",
+              ok ? colors[passed] : "bg-[var(--border)]"
+            )}
+          />
+        ))}
+      </div>
+      <p
+        className={cn(
+          "text-xs font-medium",
+          passed <= 1
+            ? "text-red-500"
+            : passed <= 2
+            ? "text-yellow-500"
+            : passed <= 3
+            ? "text-lime-600"
+            : "text-green-600"
+        )}
+      >
+        {labels[passed]} —{" "}
+        {passed < 5
+          ? "add " +
+            [
+              !checks[0] && "8+ chars",
+              !checks[1] && "uppercase",
+              !checks[2] && "lowercase",
+              !checks[3] && "number",
+              !checks[4] && "symbol",
+            ]
+              .filter(Boolean)
+              .join(", ")
+          : "All requirements met ✓"}
+      </p>
+    </div>
+  );
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -38,9 +110,25 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // OTP reset state (used when mode === "reset")
+  const [resetChallenge, setResetChallenge] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  // Change-password state (used when already signed in)
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [currPw, setCurrPw] = useState("");
+  const [nextPw, setNextPw] = useState("");
+  const [changeErr, setChangeErr] = useState<string | null>(null);
+  const [changingPw, setChangingPw] = useState(false);
+
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setError(null);
+    setResetChallenge(null);
+    setOtpCode("");
+    setNewPassword("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -57,8 +145,11 @@ export default function LoginPage() {
     }
     if (mode === "signup") {
       const pwErr = validatePasswordStrength(password);
-      if (pwErr) { setError(pwErr); return; }
-    } else if (!password) {
+      if (pwErr) {
+        setError(pwErr);
+        return;
+      }
+    } else if (mode === "signin" && !password) {
       setError("Please enter your password.");
       return;
     }
@@ -83,6 +174,124 @@ export default function LoginPage() {
       router.push("/app");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSendResetCode = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setError(null);
+
+    const normalized = email.trim().toLowerCase();
+    if (!isValidEmail(normalized)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (!hasAccount(normalized)) {
+      setError("No account found with this email in this browser.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { res, data } = await postVerifyOtp<{
+        challengeToken?: string;
+        error?: string;
+      }>({ action: "send", email: normalized });
+
+      if (!res.ok || !data.challengeToken) {
+        setError(data.error ?? "Could not send verification code. Please try again.");
+        return;
+      }
+      setResetChallenge(data.challengeToken);
+      setOtpCode("");
+      showToast(`Verification code sent to ${normalized}.`);
+    } catch {
+      setError("Could not reach verification server. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (!resetChallenge) return;
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setError("Please enter the 6-digit code sent to your email.");
+      return;
+    }
+    const pwErr = validatePasswordStrength(newPassword);
+    if (pwErr) {
+      setError(pwErr);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const normalized = email.trim().toLowerCase();
+      const { res, data } = await postVerifyOtp<{
+        verifiedToken?: string;
+        error?: string;
+      }>({
+        action: "confirm",
+        email: normalized,
+        code: otpCode.trim(),
+        challengeToken: resetChallenge,
+      });
+
+      if (!res.ok || !data.verifiedToken) {
+        setError(data.error ?? "Incorrect verification code. Please try again.");
+        return;
+      }
+
+      const resetRes = await resetAccountPassword({
+        email: normalized,
+        newPassword,
+      });
+      if (!resetRes.ok) {
+        setError(resetRes.error);
+        return;
+      }
+
+      // Sign the user in cleanly with their new password
+      const loginRes = await login(normalized, newPassword, false);
+      if (loginRes.ok) {
+        showToast("Password reset! You are now signed in.");
+        router.push("/app");
+      } else {
+        showToast("Password reset! Please sign in with your new password.");
+        switchMode("signin");
+      }
+    } catch {
+      setError("Could not reach verification server. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setChangeErr(null);
+
+    setChangingPw(true);
+    try {
+      const res = await changeAccountPassword({
+        email: user.email,
+        currentPassword: currPw,
+        newPassword: nextPw,
+      });
+      if (!res.ok) {
+        setChangeErr(res.error);
+        return;
+      }
+      setCurrPw("");
+      setNextPw("");
+      setChangeOpen(false);
+      showToast("Password updated successfully.");
+    } finally {
+      setChangingPw(false);
     }
   };
 
@@ -123,6 +332,17 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => {
+                setChangeOpen((v) => !v);
+                setChangeErr(null);
+              }}
+              className="btn-secondary gap-1.5"
+            >
+              <KeyRound size={16} aria-hidden="true" />
+              Change password
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 logout();
                 showToast("Signed out.");
               }}
@@ -132,6 +352,74 @@ export default function LoginPage() {
               Sign out
             </button>
           </div>
+
+          {changeOpen && (
+            <form
+              onSubmit={handleChangePassword}
+              noValidate
+              className="pt-4 border-t border-[var(--border)] space-y-3"
+            >
+              <div className="space-y-1">
+                <label htmlFor="curr-pw" className="label">
+                  Current password
+                </label>
+                <input
+                  id="curr-pw"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currPw}
+                  onChange={(e) => setCurrPw(e.target.value)}
+                  placeholder="Enter current password"
+                  className="input"
+                  required
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="next-pw" className="label">
+                  New password
+                </label>
+                <input
+                  id="next-pw"
+                  type="password"
+                  autoComplete="new-password"
+                  value={nextPw}
+                  onChange={(e) => setNextPw(e.target.value)}
+                  placeholder="Min 8 chars · A-Z · 0-9 · symbol"
+                  className="input"
+                  required
+                />
+                <PasswordStrengthMeter password={nextPw} />
+              </div>
+              {changeErr && (
+                <p
+                  role="alert"
+                  className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                >
+                  <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                  <span>{changeErr}</span>
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={changingPw}
+                  className="btn-primary text-sm"
+                >
+                  {changingPw ? "Updating…" : "Update password"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChangeOpen(false);
+                    setChangeErr(null);
+                  }}
+                  className="btn-secondary text-sm"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     );
@@ -145,207 +433,354 @@ export default function LoginPage() {
           Student workspace
         </div>
         <h1 className="text-[28px] leading-[34px] font-bold text-[var(--text)]">
-          {mode === "signin" ? "Welcome back" : "Create your study profile"}
+          {mode === "signin"
+            ? "Welcome back"
+            : mode === "signup"
+            ? "Create your study profile"
+            : "Reset your password"}
         </h1>
         <p className="text-sm text-[var(--muted)]">
           {mode === "signin"
             ? "Sign in to personalise your planner and connect your email for daily Zapier reminders."
-            : "Takes 10 seconds — save your email for one-click daily Zapier plan reminders."}
+            : mode === "signup"
+            ? "Takes 10 seconds — save your email for one-click daily Zapier plan reminders."
+            : "Verify ownership with a 6-digit email code, then choose a strong new password."}
         </p>
       </div>
 
       <div className="card p-6 sm:p-7 space-y-5">
-        {/* Mode switcher */}
-        <div
-          role="tablist"
-          aria-label="Authentication mode"
-          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--bg)] border border-[var(--border)]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "signin"}
-            onClick={() => switchMode("signin")}
-            className={cn(
-              "min-h-[40px] rounded-lg text-sm font-medium transition-colors focus-ring",
-              mode === "signin"
-                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
-                : "text-[var(--muted)] hover:text-[var(--text)]"
-            )}
-          >
-            Sign in
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "signup"}
-            onClick={() => switchMode("signup")}
-            className={cn(
-              "min-h-[40px] rounded-lg text-sm font-medium transition-colors focus-ring",
-              mode === "signup"
-                ? "bg-[var(--primary)] text-[var(--primary-fg)]"
-                : "text-[var(--muted)] hover:text-[var(--text)]"
-            )}
-          >
-            Create account
-          </button>
-        </div>
+        {mode !== "reset" ? (
+          <>
+            {/* Mode switcher */}
+            <div
+              role="tablist"
+              aria-label="Authentication mode"
+              className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[var(--bg)] border border-[var(--border)]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "signin"}
+                onClick={() => switchMode("signin")}
+                className={cn(
+                  "min-h-[40px] rounded-lg text-sm font-medium transition-colors focus-ring",
+                  mode === "signin"
+                    ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                )}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "signup"}
+                onClick={() => switchMode("signup")}
+                className={cn(
+                  "min-h-[40px] rounded-lg text-sm font-medium transition-colors focus-ring",
+                  mode === "signup"
+                    ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                )}
+              >
+                Create account
+              </button>
+            </div>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {mode === "signup" && (
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              {mode === "signup" && (
+                <div className="space-y-1">
+                  <label htmlFor="auth-name" className="label">
+                    First name
+                  </label>
+                  <div className="relative">
+                    <User
+                      size={16}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="auth-name"
+                      type="text"
+                      autoComplete="given-name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Aarav"
+                      className="input pl-9"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label htmlFor="auth-email" className="label">
+                  Email address
+                </label>
+                <div className="relative">
+                  <Mail
+                    size={16}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="auth-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@college.edu"
+                    className="input pl-9"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="auth-password" className="label">
+                    Password
+                  </label>
+                  {mode === "signin" && (
+                    <button
+                      type="button"
+                      onClick={() => switchMode("reset")}
+                      className="text-xs font-medium text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock
+                    size={16}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="auth-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      mode === "signup" ? "Min 8 chars · A-Z · 0-9 · symbol" : "Enter your password"
+                    }
+                    className="input pl-9 pr-11"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded-lg p-2"
+                  >
+                    {showPassword ? (
+                      <EyeOff size={16} aria-hidden="true" />
+                    ) : (
+                      <Eye size={16} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {mode === "signup" && <PasswordStrengthMeter password={password} />}
+              </div>
+
+              {/* Automation email opt-in */}
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useForReminders}
+                  onChange={(e) => setUseForReminders(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-[var(--primary)] shrink-0"
+                />
+                <span className="text-xs text-[var(--text)] leading-relaxed">
+                  Use this email for daily{" "}
+                  <strong className="font-semibold">Zapier email reminders</strong>{" "}
+                  <span className="text-[var(--muted)]">
+                    (enables &ldquo;Email me today&apos;s plan&rdquo; automatically).
+                  </span>
+                </span>
+              </label>
+
+              {error && (
+                <p
+                  role="alert"
+                  className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                >
+                  <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-primary w-full gap-2"
+              >
+                {submitting
+                  ? "Please wait…"
+                  : mode === "signin"
+                  ? "Sign in"
+                  : "Create account"}
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </form>
+          </>
+        ) : !resetChallenge ? (
+          <form onSubmit={handleSendResetCode} noValidate className="space-y-4">
             <div className="space-y-1">
-              <label htmlFor="auth-name" className="label">
-                First name
+              <label htmlFor="reset-email" className="label">
+                Registered email address
               </label>
               <div className="relative">
-                <User
+                <Mail
                   size={16}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
-                  id="auth-name"
-                  type="text"
-                  autoComplete="given-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Aarav"
+                  id="reset-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@college.edu"
                   className="input pl-9"
                   required
                 />
               </div>
+              <p className="text-xs text-[var(--muted)]">
+                We&apos;ll send a 6-digit verification code to confirm this account belongs to you.
+              </p>
             </div>
-          )}
 
-          <div className="space-y-1">
-            <label htmlFor="auth-email" className="label">
-              Email address
-            </label>
-            <div className="relative">
-              <Mail
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
-                aria-hidden="true"
-              />
+            {error && (
+              <p
+                role="alert"
+                className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+              >
+                <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-primary w-full gap-2"
+            >
+              <ShieldCheck size={16} aria-hidden="true" />
+              {submitting ? "Sending code…" : "Send reset code"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchMode("signin")}
+              className="btn-secondary w-full gap-1.5 text-sm"
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              Back to sign in
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleConfirmReset} noValidate className="space-y-4">
+            <p className="text-xs text-[var(--muted)]">
+              Enter the 6-digit code sent to <strong className="text-[var(--text)]">{email}</strong> and pick a new password.
+            </p>
+
+            <div className="space-y-1">
+              <label htmlFor="reset-otp" className="label">
+                6-digit verification code
+              </label>
               <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@college.edu"
-                className="input pl-9"
+                id="reset-otp"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="one-time-code"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                className="input text-center tracking-widest font-mono"
                 required
               />
             </div>
-          </div>
 
-          <div className="space-y-1">
-            <label htmlFor="auth-password" className="label">
-              Password
-            </label>
-            <div className="relative">
-              <Lock
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                id="auth-password"
-                type={showPassword ? "text" : "password"}
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "signup" ? "Min 8 chars · A-Z · 0-9 · symbol" : "Enter your password"}
-                className="input pl-9 pr-11"
-                required
-              />
+            <div className="space-y-1">
+              <label htmlFor="reset-new-password" className="label">
+                New password
+              </label>
+              <div className="relative">
+                <Lock
+                  size={16}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="reset-new-password"
+                  type={showNewPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 8 chars · A-Z · 0-9 · symbol"
+                  className="input pl-9 pr-11"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((v) => !v)}
+                  aria-label={showNewPassword ? "Hide password" : "Show password"}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded-lg p-2"
+                >
+                  {showNewPassword ? (
+                    <EyeOff size={16} aria-hidden="true" />
+                  ) : (
+                    <Eye size={16} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              <PasswordStrengthMeter password={newPassword} />
+            </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+              >
+                <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-primary w-full gap-2"
+            >
+              <KeyRound size={16} aria-hidden="true" />
+              {submitting ? "Resetting…" : "Reset password & sign in"}
+            </button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
               <button
                 type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded-lg p-2"
+                onClick={() => handleSendResetCode()}
+                disabled={submitting}
+                className="text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
               >
-                {showPassword ? (
-                  <EyeOff size={16} aria-hidden="true" />
-                ) : (
-                  <Eye size={16} aria-hidden="true" />
-                )}
+                Resend code
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode("signin")}
+                className="text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded px-1 py-0.5"
+              >
+                Back to sign in
               </button>
             </div>
-            {/* Password strength meter — only shown during signup */}
-            {mode === "signup" && password.length > 0 && (() => {
-              const checks = [
-                password.length >= 8,
-                /[A-Z]/.test(password),
-                /[a-z]/.test(password),
-                /[0-9]/.test(password),
-                /[^A-Za-z0-9]/.test(password),
-              ];
-              const passed = checks.filter(Boolean).length;
-              const labels = ["Weak", "Weak", "Fair", "Good", "Strong", "Very strong"];
-              const colors = ["bg-red-500", "bg-red-400", "bg-yellow-400", "bg-lime-400", "bg-green-500", "bg-green-600"];
-              return (
-                <div className="mt-1.5 space-y-1">
-                  <div className="flex gap-1">
-                    {checks.map((ok, i) => (
-                      <div key={i} className={cn("h-1 flex-1 rounded-full transition-all", ok ? colors[passed] : "bg-[var(--border)]")} />
-                    ))}
-                  </div>
-                  <p className={cn("text-xs font-medium", passed <= 1 ? "text-red-500" : passed <= 2 ? "text-yellow-500" : passed <= 3 ? "text-lime-600" : "text-green-600")}>
-                    {labels[passed]} — {passed < 5 ? "add " + [
-                      !checks[0] && "8+ chars",
-                      !checks[1] && "uppercase",
-                      !checks[2] && "lowercase",
-                      !checks[3] && "number",
-                      !checks[4] && "symbol",
-                    ].filter(Boolean).join(", ") : "All requirements met ✓"}
-                  </p>
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* Automation email opt-in */}
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={useForReminders}
-              onChange={(e) => setUseForReminders(e.target.checked)}
-              className="mt-0.5 w-4 h-4 accent-[var(--primary)] shrink-0"
-            />
-            <span className="text-xs text-[var(--text)] leading-relaxed">
-              Use this email for daily{" "}
-              <strong className="font-semibold">Zapier email reminders</strong>{" "}
-              <span className="text-[var(--muted)]">
-                (enables &ldquo;Email me today&apos;s plan&rdquo; automatically).
-              </span>
-            </span>
-          </label>
-
-          {error && (
-            <p
-              role="alert"
-              className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
-            >
-              <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-              <span>{error}</span>
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="btn-primary w-full gap-2"
-          >
-            {submitting
-              ? "Please wait…"
-              : mode === "signin"
-              ? "Sign in"
-              : "Create account"}
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        </form>
+          </form>
+        )}
 
         <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2 text-xs">
           <span className="text-[var(--muted)]">Just browsing?</span>

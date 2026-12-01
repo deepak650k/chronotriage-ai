@@ -9,6 +9,7 @@ import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { isReminderEmailVerified } from "@/lib/storage";
+import { postVerifyOtp } from "@/lib/verifyClient";
 
 export default function SettingsPage() {
   const { state, updateSettings, loadDemo, reset, isLoaded } = useApp();
@@ -209,37 +210,12 @@ function EmailVerifyWidget({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [otpState.phase]);
 
-  const postVerify = async <T,>(payload: Record<string, string>): Promise<{ res: Response; data: T }> => {
-    const attempt = async () => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10_000);
-      try {
-        const res = await fetch("/api/reminders/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-chronotriage-client": "1" },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-        const data = (await res.json().catch(() => ({}))) as T;
-        return { res, data };
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-    try {
-      return await attempt();
-    } catch {
-      // Retry once if a transient HTTP/2 or network drop aborted the first request
-      return await attempt();
-    }
-  };
-
   const sendCode = async () => {
     setOtpState({ phase: "sending" });
     setCode("");
     setCodeError(null);
     try {
-      const { res, data } = await postVerify<{
+      const { res, data } = await postVerifyOtp<{
         challengeToken?: string;
         expiresInSeconds?: number;
         error?: string;
@@ -268,7 +244,7 @@ function EmailVerifyWidget({
     setCodeError(null);
     setOtpState({ phase: "confirming", challengeToken, countdown: prevCountdown });
     try {
-      const { res, data } = await postVerify<{ verifiedToken?: string; error?: string }>({
+      const { res, data } = await postVerifyOtp<{ verifiedToken?: string; error?: string }>({
         action: "confirm",
         email: email.trim(),
         code: code.trim(),

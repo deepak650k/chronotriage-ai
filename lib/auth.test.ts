@@ -7,6 +7,9 @@ import {
   getSessionUser,
   clearSessionUser,
   validatePasswordStrength,
+  hasAccount,
+  resetAccountPassword,
+  changeAccountPassword,
 } from "./auth";
 
 function createMockStorage() {
@@ -121,5 +124,68 @@ describe("auth", () => {
 
     expect(getSessionUser()).toBeNull();
     expect(localStorage.getItem("chronotriage:session:v1")).toBeNull();
+  });
+
+  it("resets password with fresh PBKDF2 hash and clears lockout", async () => {
+    await registerAccount({
+      name: "Kabir",
+      email: "kabir@college.edu",
+      password: STRONG_PASS,
+    });
+    clearSessionUser();
+
+    expect(hasAccount("KABIR@college.edu")).toBe(true);
+    expect(hasAccount("nobody@college.edu")).toBe(false);
+
+    // Lock the account with 5 wrong attempts
+    for (let i = 0; i < 5; i++) {
+      await loginAccount({ email: "kabir@college.edu", password: "WrongPassword1!" });
+    }
+
+    const NEW_PASS = "FreshPass456@";
+    const weak = await resetAccountPassword({
+      email: "kabir@college.edu",
+      newPassword: "weak",
+    });
+    expect(weak.ok).toBe(false);
+
+    const reset = await resetAccountPassword({
+      email: "kabir@college.edu",
+      newPassword: NEW_PASS,
+    });
+    expect(reset.ok).toBe(true);
+
+    // Old password must fail, new password must succeed immediately (lockout cleared)
+    const oldLogin = await loginAccount({ email: "kabir@college.edu", password: STRONG_PASS });
+    expect(oldLogin.ok).toBe(false);
+
+    const newLogin = await loginAccount({ email: "kabir@college.edu", password: NEW_PASS });
+    expect(newLogin.ok).toBe(true);
+  });
+
+  it("changes password only when current password matches", async () => {
+    await registerAccount({
+      name: "Zoya",
+      email: "zoya@college.edu",
+      password: STRONG_PASS,
+    });
+
+    const bad = await changeAccountPassword({
+      email: "zoya@college.edu",
+      currentPassword: "WrongPassword1!",
+      newPassword: "UpdatedPass99!",
+    });
+    expect(bad.ok).toBe(false);
+
+    const ok = await changeAccountPassword({
+      email: "zoya@college.edu",
+      currentPassword: STRONG_PASS,
+      newPassword: "UpdatedPass99!",
+    });
+    expect(ok.ok).toBe(true);
+
+    clearSessionUser();
+    const loginNew = await loginAccount({ email: "zoya@college.edu", password: "UpdatedPass99!" });
+    expect(loginNew.ok).toBe(true);
   });
 });

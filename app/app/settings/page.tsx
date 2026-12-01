@@ -944,7 +944,7 @@ function SettingsFields({
           </p>
         ) : (
           <p id="email-help" className="text-xs text-[var(--muted)]">
-            Optional. Verify to enable the &ldquo;Email me today&apos;s plan&rdquo; button.
+            Optional. Verify once to send on-demand plans with the &ldquo;Email me today&apos;s plan&rdquo; button on your Dashboard (check Spam/Updates on first email).
           </p>
         )}
 

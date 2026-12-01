@@ -9,7 +9,7 @@ import { Mail, ShieldAlert } from "lucide-react";
 import type { Task, TriageResult, Settings } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
-import { currentWeekHours, getWeekCapacity } from "@/lib/triage";
+import { isOpen, currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import { isReminderEmailVerified } from "@/lib/storage";
 import { format } from "date-fns";
 
@@ -29,25 +29,26 @@ export default function ReminderButton({ settings, tasks, results, today }: Prop
   const noEmail = !settings.reminderEmail.trim();
   const verified = isReminderEmailVerified(settings);
 
-  const mustDo = tasks
+  const refDate = today ?? new Date();
+  const fallbackDueDate = format(refDate, "yyyy-MM-dd");
+  const openTasks = tasks.filter(isOpen);
+
+  const toReminderItem = (t: Task) => ({
+    title: t.title.slice(0, 80),
+    dueDate: t.dueDate.trim() ? t.dueDate.slice(0, 32) : fallbackDueDate,
+    reason: (results.get(t.id)?.reason ?? "").slice(0, 300),
+  });
+
+  const mustDo = openTasks
     .filter((t) => results.get(t.id)?.category === "must")
     .slice(0, 20)
-    .map((t) => ({
-      title: t.title,
-      dueDate: t.dueDate,
-      reason: results.get(t.id)?.reason ?? "",
-    }));
+    .map(toReminderItem);
 
-  const skipSuggestions = tasks
+  const skipSuggestions = openTasks
     .filter((t) => results.get(t.id)?.category === "skip")
     .slice(0, 20)
-    .map((t) => ({
-      title: t.title,
-      dueDate: t.dueDate,
-      reason: results.get(t.id)?.reason ?? "",
-    }));
+    .map(toReminderItem);
 
-  const refDate = today ?? new Date();
   const weekHours = currentWeekHours(tasks, refDate);
   const weekCapacity = getWeekCapacity(settings, refDate);
   const loadRatio =
@@ -76,13 +77,14 @@ export default function ReminderButton({ settings, tasks, results, today }: Prop
 
   const send = async () => {
     if (isDisabled) return;
+    const recipient = settings.reminderEmail.trim();
     setSending(true);
     try {
       const res = await fetch("/api/reminders", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-chronotriage-client": "1" },
         body: JSON.stringify({
-          email: settings.reminderEmail.trim(),
+          email: recipient,
           verifiedToken: settings.verifiedEmailToken ?? "",
           date: format(new Date(), "yyyy-MM-dd"),
           mustDo,
@@ -94,7 +96,7 @@ export default function ReminderButton({ settings, tasks, results, today }: Prop
         showToast("Slow down a little and try again.");
         return;
       }
-      if (res.status === 403 || res.status === 400) {
+      if (res.status === 403) {
         const errData = (await res.json().catch(() => ({}))) as { error?: string };
         updateSettings({ verifiedReminderEmail: "", verifiedEmailToken: "" });
         showToast(
@@ -109,10 +111,11 @@ export default function ReminderButton({ settings, tasks, results, today }: Prop
         return;
       }
       if (!res.ok) {
-        showToast("Could not send the reminder. Try again in a minute.");
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        showToast(errData.error || "Could not send the reminder. Try again in a minute.");
         return;
       }
-      showToast("Reminder sent! Check your inbox.");
+      showToast(`Reminder sent to ${recipient}! Check Inbox or Spam.`);
     } catch {
       showToast("Could not send the reminder. Try again in a minute.");
     } finally {

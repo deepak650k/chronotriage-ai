@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   if (isCsrfBlocked(req)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  if (isRateLimited(getClientIp(req))) {
+  if (isRateLimited(`reminders:${getClientIp(req)}`)) {
     return NextResponse.json(
       { error: "Slow down a little and try again." },
       { status: 429 }
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Please verify your email address in Settings first." },
+      { error: "Invalid reminder details. Please refresh and try again." },
       { status: 400 }
     );
   }
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...forwardData, email }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(12_000),
     });
     if (!r.ok) {
       return NextResponse.json(

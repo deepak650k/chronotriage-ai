@@ -26,6 +26,15 @@ export function greeting(now: Date = new Date()): string {
   return "Good evening";
 }
 
+export const COURSE_TAGS = [
+  "Physics",
+  "Communication Skills",
+  "CPLT",
+  "Mathematics",
+  "Engineering Workshop",
+  "Digital Data and AI Literacy",
+] as const;
+
 const COURSE_PALETTES = [
   "bg-sky-100/80 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border-sky-300/70 dark:border-sky-500/25",
   "bg-violet-100/80 dark:bg-violet-500/15 text-violet-800 dark:text-violet-300 border-violet-300/70 dark:border-violet-500/25",
@@ -37,6 +46,12 @@ const COURSE_PALETTES = [
 
 /** Returns a deterministic, accessible pastel pill class for any course name. */
 export function coursePillClass(course: string): string {
+  const knownIdx = COURSE_TAGS.findIndex(
+    (c) => c.toLowerCase() === course.trim().toLowerCase()
+  );
+  if (knownIdx !== -1) {
+    return COURSE_PALETTES[knownIdx % COURSE_PALETTES.length];
+  }
   let hash = 0;
   for (let i = 0; i < course.length; i++) {
     hash = (hash * 31 + course.charCodeAt(i)) >>> 0;

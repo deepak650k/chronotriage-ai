@@ -8,7 +8,7 @@ import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import { isOpen } from "@/lib/triage";
-import { formatDate, cn, coursePillClass } from "@/lib/utils";
+import { formatDate, cn, coursePillClass, COURSE_TAGS } from "@/lib/utils";
 import CategoryBadge from "@/components/CategoryBadge";
 import TaskModal from "@/components/TaskModal";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -34,7 +34,7 @@ export default function TasksPage() {
   const [overrideTargetId, setOverrideTargetId] = useState<string | null>(null);
 
   const courses = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(COURSE_TAGS);
     state.tasks.forEach((t) => {
       if (t.course.trim()) set.add(t.course.trim());
     });

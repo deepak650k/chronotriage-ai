@@ -20,18 +20,17 @@ import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import { sanitizeTitle, sanitizeNotes, sanitizeText } from "@/lib/sanitize";
 import { triage } from "@/lib/triage";
-import { cn, importanceLabel } from "@/lib/utils";
+import { cn, importanceLabel, COURSE_TAGS } from "@/lib/utils";
 import ConfirmDialog from "./ConfirmDialog";
 
 const STUDY_PRESETS = [
   { id: "assignment", label: "Assignment", hours: "3", importance: 7, course: "" },
   { id: "exam", label: "Exam / Quiz", hours: "5", importance: 9, course: "" },
-  { id: "lab", label: "Lab Report", hours: "4", importance: 7, course: "Lab" },
+  { id: "lab", label: "Lab Report", hours: "4", importance: 7, course: "Physics" },
   { id: "reading", label: "Reading", hours: "1", importance: 4, course: "" },
-  { id: "club", label: "Club / Extra", hours: "2", importance: 2, course: "Club" },
+  { id: "club", label: "Club / Extra", hours: "2", importance: 2, course: "" },
 ] as const;
 
-const QUICK_COURSES = ["Maths", "CS", "Physics", "English", "Lab", "Club"];
 const QUICK_HOURS = [
   { label: "30m", value: "0.5" },
   { label: "1h", value: "1" },
@@ -409,7 +408,7 @@ function TaskModalInner({
                 )}
                 aria-invalid={Boolean(touched.has("title") && errors.title)}
                 aria-describedby={touched.has("title") && errors.title ? "title-error" : undefined}
-                placeholder="e.g. CS101 Lab Report, Maths problem set 4"
+                placeholder="e.g. Physics lab report, Mathematics assignment 4"
               />
             </Field>
 
@@ -503,17 +502,18 @@ function TaskModalInner({
 
             {/* Course / tag */}
             <Field id="course" label="Course / tag (optional)">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="space-y-2">
                 <input
                   id="course"
                   type="text"
+                  maxLength={40}
                   value={form.course}
                   onChange={(e) => setForm({ ...form, course: e.target.value })}
-                  className="input sm:max-w-[180px]"
-                  placeholder="e.g. Maths, CS"
+                  className="input"
+                  placeholder="Pick a course below or type your own"
                 />
-                <div className="flex flex-wrap gap-1">
-                  {QUICK_COURSES.map((c) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {COURSE_TAGS.map((c) => (
                     <button
                       key={c}
                       type="button"
@@ -521,7 +521,7 @@ function TaskModalInner({
                         setForm({ ...form, course: form.course === c ? "" : c })
                       }
                       className={cn(
-                        "text-[11px] px-2 py-1 rounded-md border transition-colors focus-ring",
+                        "text-[11px] px-2.5 py-1 rounded-md border transition-colors focus-ring",
                         form.course === c
                           ? "border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)] font-medium"
                           : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]"

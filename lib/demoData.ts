@@ -12,8 +12,8 @@ export function createDemoTasks(): Task[] {
   return [
     {
       id: "demo-1",
-      title: "Maths assignment 4",
-      course: "Maths",
+      title: "Mathematics assignment 4",
+      course: "Mathematics",
       dueDate: isoDate(2),
       estimatedHours: 4,
       importance: 9,
@@ -38,8 +38,8 @@ export function createDemoTasks(): Task[] {
     },
     {
       id: "demo-3",
-      title: "Programming quiz prep",
-      course: "Programming",
+      title: "CPLT quiz prep",
+      course: "CPLT",
       dueDate: isoDate(10),
       estimatedHours: 1,
       importance: 3,
@@ -51,8 +51,8 @@ export function createDemoTasks(): Task[] {
     },
     {
       id: "demo-4",
-      title: "Club poster design",
-      course: "Club",
+      title: "Presentation slides draft",
+      course: "Communication Skills",
       dueDate: isoDate(6),
       estimatedHours: 3,
       importance: 2,
@@ -64,8 +64,8 @@ export function createDemoTasks(): Task[] {
     },
     {
       id: "demo-5",
-      title: "Team project demo",
-      course: "Digital Literacy",
+      title: "Team AI project demo",
+      course: "Digital Data and AI Literacy",
       dueDate: isoDate(12),
       estimatedHours: 10,
       importance: 9,
@@ -77,8 +77,8 @@ export function createDemoTasks(): Task[] {
     },
     {
       id: "demo-6",
-      title: "Environmental Science quiz",
-      course: "Science",
+      title: "Workshop practical job sheet",
+      course: "Engineering Workshop",
       dueDate: isoDate(3),
       estimatedHours: 2,
       importance: 5,
@@ -90,8 +90,8 @@ export function createDemoTasks(): Task[] {
     },
     {
       id: "demo-7",
-      title: "Return library book",
-      course: "Personal",
+      title: "CPLT lab file submission",
+      course: "CPLT",
       dueDate: isoDate(1),
       estimatedHours: 0.5,
       importance: 2,
@@ -103,8 +103,8 @@ export function createDemoTasks(): Task[] {
     },
     {
       id: "demo-8",
-      title: "Tidy LinkedIn profile",
-      course: "Personal",
+      title: "Technical resume polish",
+      course: "Communication Skills",
       dueDate: isoDate(9),
       estimatedHours: 2,
       importance: 2,

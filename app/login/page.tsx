@@ -22,6 +22,8 @@ import {
   ShieldAlert,
   Calendar,
   ListTodo,
+  Sparkles,
+  LockKeyhole,
 } from "lucide-react";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
@@ -36,9 +38,9 @@ import {
   type Gender,
 } from "@/lib/auth";
 import { isReminderEmailVerified } from "@/lib/storage";
-import { isOpen } from "@/lib/triage";
+import { currentWeekHours, isOpen } from "@/lib/triage";
 import { postVerifyOtp } from "@/lib/verifyClient";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 type AuthMode = "signin" | "signup" | "reset";
 
@@ -327,11 +329,21 @@ export default function LoginPage() {
   }
 
   if (user) {
-    const openCount = state.tasks.filter(isOpen).length;
-    const mustCount = Array.from(triageResults.values()).filter((r) => r.category === "must").length;
+    const openTasks = state.tasks.filter(isOpen);
+    const values = Array.from(triageResults.values());
+    const mustCount = values.filter((r) => r.category === "must").length;
+    const laterCount = values.filter((r) => r.category === "later").length;
+    const skipCount = values.filter((r) => r.category === "skip").length;
+    const weekHours = today ? currentWeekHours(state.tasks, today) : 0;
+    const cap = state.settings.weeklyCapacityHours || 20;
+    const loadPct = Math.min(Math.round((weekHours / cap) * 100), 100);
+    const overloaded = weekHours > cap;
+
     const emailVerified = isReminderEmailVerified(state.settings);
     const initial = (user.name.trim()[0] ?? "S").toUpperCase();
     const genderLabel = user.gender ? GENDER_LABELS[user.gender] : "";
+    const formattedDob = user.dob ? formatDate(user.dob) : "Not added";
+    const memberSince = user.createdAt ? formatDate(user.createdAt.slice(0, 10)) : "Today";
 
     const handleSaveProfile = (e: React.FormEvent) => {
       e.preventDefault();
@@ -346,98 +358,72 @@ export default function LoginPage() {
     };
 
     return (
-      <div className="max-w-[540px] mx-auto px-4 py-10 md:py-14 space-y-5">
-        <div className="card overflow-hidden">
-          {/* Header banner */}
-          <div className="px-6 py-5 bg-[var(--primary)]/8 border-b border-[var(--border)] flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span className="w-12 h-12 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-heading font-bold text-lg flex items-center justify-center shrink-0">
-                {initial}
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl font-bold text-[var(--text)] truncate">
-                    {user.name}
-                  </h1>
+      <div className="max-w-[960px] mx-auto px-4 md:px-6 lg:px-8 py-8 md:py-10 space-y-6 pb-24 sm:pb-12">
+        {/* Top Page Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[var(--border)]">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+              Student Account
+            </p>
+            <h1 className="text-[26px] leading-[32px] font-bold text-[var(--text)]">
+              Welcome back, {user.name}
+            </h1>
+            <p className="text-sm text-[var(--muted)]">
+              Manage your profile details, reminder verification, and account security.
+            </p>
+          </div>
+          <Link href="/app" className="btn-primary gap-2 whitespace-nowrap self-start sm:self-auto">
+            Open dashboard
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+
+        {/* 2-Column Executive Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 items-start">
+          {/* Left Column: Identity Card */}
+          <aside className="card overflow-hidden">
+            <div className="h-1.5 bg-[var(--primary)]" />
+            <div className="p-6 space-y-5">
+              <div className="flex items-center gap-3.5">
+                <span className="w-14 h-14 rounded-2xl bg-[var(--primary)] text-[var(--primary-fg)] font-heading font-bold text-xl flex items-center justify-center shrink-0">
+                  {initial}
+                </span>
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-lg font-bold text-[var(--text)] truncate">{user.name}</h2>
+                  <p className="text-xs text-[var(--muted)] truncate">{user.email}</p>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--skip-bg)] text-[var(--skip)]">
-                    <CheckCircle2 size={12} aria-hidden="true" />
+                    <CheckCircle2 size={11} aria-hidden="true" />
                     Active session
                   </span>
                 </div>
-                <p className="text-sm text-[var(--muted)] truncate">{user.email}</p>
-                {(user.dob || genderLabel) && (
-                  <p className="text-xs text-[var(--muted)] mt-0.5">
-                    {[user.dob ? `DOB: ${user.dob}` : "", genderLabel].filter(Boolean).join(" · ")}
-                  </p>
-                )}
               </div>
-            </div>
-          </div>
 
-          <div className="p-6 space-y-5">
-            {/* Live workspace snapshot */}
-            <div className="grid grid-cols-3 gap-3">
-              <Link
-                href="/app/tasks"
-                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-colors"
-              >
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
-                  <ListTodo size={13} aria-hidden="true" />
-                  Open tasks
+              {/* Metadata rows */}
+              <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)] text-sm">
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <dt className="text-xs text-[var(--muted)]">Date of birth</dt>
+                  <dd className="text-xs font-medium text-[var(--text)]">{formattedDob}</dd>
                 </div>
-                <p className="text-lg font-bold text-[var(--text)] mt-1 tabular-nums">{openCount}</p>
-                <p className="text-[11px] text-[var(--must)] font-medium">
-                  {mustCount} Must Do
-                </p>
-              </Link>
-
-              <Link
-                href="/app/settings"
-                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-colors"
-              >
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
-                  <Calendar size={13} aria-hidden="true" />
-                  Capacity
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <dt className="text-xs text-[var(--muted)]">Gender</dt>
+                  <dd className="text-xs font-medium text-[var(--text)]">
+                    {genderLabel || "Not added"}
+                  </dd>
                 </div>
-                <p className="text-lg font-bold text-[var(--text)] mt-1 tabular-nums">
-                  {state.settings.weeklyCapacityHours}h
-                </p>
-                <p className="text-[11px] text-[var(--muted)]">per week</p>
-              </Link>
-
-              <Link
-                href="/app/settings#reminder-email"
-                className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-colors"
-              >
-                <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)]">
-                  {emailVerified ? (
-                    <ShieldCheck size={13} className="text-[var(--skip)]" aria-hidden="true" />
-                  ) : (
-                    <ShieldAlert size={13} className="text-amber-500" aria-hidden="true" />
-                  )}
-                  Reminders
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <dt className="text-xs text-[var(--muted)]">Member since</dt>
+                  <dd className="text-xs font-medium text-[var(--text)]">{memberSince}</dd>
                 </div>
-                <p
-                  className={cn(
-                    "text-sm font-bold mt-1.5",
-                    emailVerified ? "text-[var(--skip)]" : "text-amber-600 dark:text-amber-400"
-                  )}
-                >
-                  {emailVerified ? "Verified" : "Verify email"}
-                </p>
-                <p className="text-[11px] text-[var(--muted)] truncate">
-                  {state.settings.reminderEmail || "Not set"}
-                </p>
-              </Link>
-            </div>
+                <div className="py-2.5 flex items-center justify-between gap-2">
+                  <dt className="text-xs text-[var(--muted)]">Weekly limit</dt>
+                  <dd className="text-xs font-medium text-[var(--text)]">
+                    {state.settings.weeklyCapacityHours}h / week
+                  </dd>
+                </div>
+              </dl>
 
-            {/* Actions — clean single-line layout */}
-            <div className="space-y-2.5">
-              <Link href="/app" className="btn-primary w-full gap-2 whitespace-nowrap">
-                Open dashboard
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {/* Profile actions */}
+              <div className="space-y-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -448,7 +434,11 @@ export default function LoginPage() {
                     setEditGender(user.gender ?? "");
                     setEditErr(null);
                   }}
-                  className="btn-secondary gap-1.5 text-sm whitespace-nowrap"
+                  aria-expanded={editOpen}
+                  className={cn(
+                    "w-full gap-2 text-sm whitespace-nowrap",
+                    editOpen ? "btn-primary" : "btn-secondary"
+                  )}
                 >
                   <User size={15} aria-hidden="true" />
                   Edit profile
@@ -460,7 +450,11 @@ export default function LoginPage() {
                     setEditOpen(false);
                     setChangeErr(null);
                   }}
-                  className="btn-secondary gap-1.5 text-sm whitespace-nowrap"
+                  aria-expanded={changeOpen}
+                  className={cn(
+                    "w-full gap-2 text-sm whitespace-nowrap",
+                    changeOpen ? "btn-primary" : "btn-secondary"
+                  )}
                 >
                   <KeyRound size={15} aria-hidden="true" />
                   Change password
@@ -471,167 +465,337 @@ export default function LoginPage() {
                     logout();
                     showToast("Signed out.");
                   }}
-                  className="btn-secondary gap-1.5 text-sm whitespace-nowrap"
+                  className="btn-secondary w-full gap-2 text-sm whitespace-nowrap hover:text-[var(--must)]"
                 >
                   <LogOut size={15} aria-hidden="true" />
                   Sign out
                 </button>
               </div>
             </div>
+          </aside>
 
+          {/* Right Column: Forms + Workspace & Security Overview */}
+          <div className="space-y-5">
             {editOpen && (
-              <form
-                onSubmit={handleSaveProfile}
-                noValidate
-                className="pt-4 border-t border-[var(--border)] space-y-3"
-              >
-                <div className="space-y-1">
-                  <label htmlFor="edit-name" className="label">
-                    Name
-                  </label>
-                  <input
-                    id="edit-name"
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    placeholder="Your name"
-                    className="input"
-                    required
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label htmlFor="edit-dob" className="label">
-                      Date of birth
-                    </label>
-                    <input
-                      id="edit-dob"
-                      type="date"
-                      max={todayIso}
-                      min="1900-01-01"
-                      value={editDob}
-                      onChange={(e) => setEditDob(e.target.value)}
-                      className="input"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="edit-gender" className="label">
-                      Gender
-                    </label>
-                    <select
-                      id="edit-gender"
-                      value={editGender}
-                      onChange={(e) => setEditGender(e.target.value as Gender)}
-                      className="input"
-                    >
-                      <option value="">Not specified</option>
-                      <option value="female">Female</option>
-                      <option value="male">Male</option>
-                      <option value="non_binary">Non-binary</option>
-                      <option value="prefer_not_to_say">Prefer not to say</option>
-                    </select>
-                  </div>
-                </div>
-                {editErr && (
-                  <p
-                    role="alert"
-                    className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
-                  >
-                    <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-                    <span>{editErr}</span>
-                  </p>
-                )}
-                <div className="flex gap-2">
-                  <button type="submit" className="btn-primary text-sm">
-                    Save profile
-                  </button>
+              <section className="card p-6 space-y-4" aria-label="Edit profile">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-[var(--text)]">Edit profile details</h2>
                   <button
                     type="button"
                     onClick={() => {
                       setEditOpen(false);
                       setEditErr(null);
                     }}
-                    className="btn-secondary text-sm"
+                    className="text-xs text-[var(--muted)] hover:text-[var(--text)]"
                   >
-                    Cancel
+                    Close
                   </button>
                 </div>
-              </form>
+                <form onSubmit={handleSaveProfile} noValidate className="space-y-4">
+                  <div className="space-y-1">
+                    <label htmlFor="edit-name" className="label">
+                      Display name
+                    </label>
+                    <input
+                      id="edit-name"
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder="Your name"
+                      className="input"
+                      required
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor="edit-dob" className="label">
+                        Date of birth
+                      </label>
+                      <input
+                        id="edit-dob"
+                        type="date"
+                        max={todayIso}
+                        min="1900-01-01"
+                        value={editDob}
+                        onChange={(e) => setEditDob(e.target.value)}
+                        className="input"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="edit-gender" className="label">
+                        Gender
+                      </label>
+                      <select
+                        id="edit-gender"
+                        value={editGender}
+                        onChange={(e) => setEditGender(e.target.value as Gender)}
+                        className="input"
+                      >
+                        <option value="">Not specified</option>
+                        <option value="female">Female</option>
+                        <option value="male">Male</option>
+                        <option value="non_binary">Non-binary</option>
+                        <option value="prefer_not_to_say">Prefer not to say</option>
+                      </select>
+                    </div>
+                  </div>
+                  {editErr && (
+                    <p
+                      role="alert"
+                      className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                    >
+                      <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                      <span>{editErr}</span>
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button type="submit" className="btn-primary text-sm">
+                      Save changes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditOpen(false);
+                        setEditErr(null);
+                      }}
+                      className="btn-secondary text-sm"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </section>
             )}
 
             {changeOpen && (
-            <form
-              onSubmit={handleChangePassword}
-              noValidate
-              className="pt-4 border-t border-[var(--border)] space-y-3"
-            >
-              <div className="space-y-1">
-                <label htmlFor="curr-pw" className="label">
-                  Current password
-                </label>
-                <input
-                  id="curr-pw"
-                  type="password"
-                  autoComplete="current-password"
-                  value={currPw}
-                  onChange={(e) => setCurrPw(e.target.value)}
-                  placeholder="Enter current password"
-                  className="input"
-                  required
-                />
+              <section className="card p-6 space-y-4" aria-label="Change password">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-[var(--text)]">Update password</h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChangeOpen(false);
+                      setChangeErr(null);
+                    }}
+                    className="text-xs text-[var(--muted)] hover:text-[var(--text)]"
+                  >
+                    Close
+                  </button>
+                </div>
+                <form onSubmit={handleChangePassword} noValidate className="space-y-4">
+                  <div className="space-y-1">
+                    <label htmlFor="curr-pw" className="label">
+                      Current password
+                    </label>
+                    <input
+                      id="curr-pw"
+                      type="password"
+                      autoComplete="current-password"
+                      value={currPw}
+                      onChange={(e) => setCurrPw(e.target.value)}
+                      placeholder="Enter current password"
+                      className="input"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="next-pw" className="label">
+                      New password
+                    </label>
+                    <input
+                      id="next-pw"
+                      type="password"
+                      autoComplete="new-password"
+                      value={nextPw}
+                      onChange={(e) => setNextPw(e.target.value)}
+                      placeholder="Min 8 chars · A-Z · 0-9 · symbol"
+                      className="input"
+                      required
+                    />
+                    <PasswordStrengthMeter password={nextPw} />
+                  </div>
+                  {changeErr && (
+                    <p
+                      role="alert"
+                      className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                    >
+                      <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                      <span>{changeErr}</span>
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button type="submit" disabled={changingPw} className="btn-primary text-sm">
+                      {changingPw ? "Updating…" : "Update password"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChangeOpen(false);
+                        setChangeErr(null);
+                      }}
+                      className="btn-secondary text-sm"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+
+            {/* Planner Snapshot Card */}
+            <section className="card p-6 space-y-5" aria-labelledby="workspace-summary-heading">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <ListTodo size={18} className="text-[var(--primary)]" aria-hidden="true" />
+                  <h2 id="workspace-summary-heading" className="text-base font-bold text-[var(--text)]">
+                    Planner Overview
+                  </h2>
+                </div>
+                <span className="text-xs text-[var(--muted)] tabular-nums">
+                  {openTasks.length} open task{openTasks.length !== 1 ? "s" : ""}
+                </span>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="next-pw" className="label">
-                  New password
-                </label>
-                <input
-                  id="next-pw"
-                  type="password"
-                  autoComplete="new-password"
-                  value={nextPw}
-                  onChange={(e) => setNextPw(e.target.value)}
-                  placeholder="Min 8 chars · A-Z · 0-9 · symbol"
-                  className="input"
-                  required
-                />
-                <PasswordStrengthMeter password={nextPw} />
+
+              {/* This week's capacity progress bar */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-[var(--text)]">This week&apos;s workload</span>
+                  <span
+                    className={cn(
+                      "font-semibold tabular-nums",
+                      overloaded ? "text-[var(--must)]" : "text-[var(--muted)]"
+                    )}
+                  >
+                    {weekHours}h / {cap}h ({loadPct}%)
+                  </span>
+                </div>
+                <div className="h-2.5 rounded-full bg-[var(--bg)] border border-[var(--border)] overflow-hidden">
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all",
+                      overloaded ? "bg-[var(--must)]" : "bg-[var(--primary)]"
+                    )}
+                    style={{ width: `${loadPct}%` }}
+                  />
+                </div>
               </div>
-              {changeErr && (
-                <p
-                  role="alert"
-                  className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+
+              {/* 3 Triage Buckets */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Link
+                  href="/app"
+                  className="p-3.5 rounded-xl bg-[var(--must-bg)]/50 border border-[var(--must)]/20 hover:border-[var(--must)]/50 transition-colors"
                 >
-                  <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-                  <span>{changeErr}</span>
-                </p>
+                  <span className="text-xs font-semibold text-[var(--must)]">Must Do</span>
+                  <p className="text-2xl font-bold text-[var(--text)] mt-1 tabular-nums">{mustCount}</p>
+                  <p className="text-[11px] text-[var(--muted)]">Priority focus</p>
+                </Link>
+
+                <Link
+                  href="/app/calendar"
+                  className="p-3.5 rounded-xl bg-[var(--later-bg)]/50 border border-[var(--later)]/20 hover:border-[var(--later)]/50 transition-colors"
+                >
+                  <span className="text-xs font-semibold text-[var(--later)]">Schedule Later</span>
+                  <p className="text-2xl font-bold text-[var(--text)] mt-1 tabular-nums">{laterCount}</p>
+                  <p className="text-[11px] text-[var(--muted)]">Planned ahead</p>
+                </Link>
+
+                <Link
+                  href="/app/forecast"
+                  className="p-3.5 rounded-xl bg-[var(--skip-bg)]/50 border border-[var(--skip)]/20 hover:border-[var(--skip)]/50 transition-colors"
+                >
+                  <span className="text-xs font-semibold text-[var(--skip)]">Safe to Skip</span>
+                  <p className="text-2xl font-bold text-[var(--text)] mt-1 tabular-nums">{skipCount}</p>
+                  <p className="text-[11px] text-[var(--muted)]">Protected bandwidth</p>
+                </Link>
+              </div>
+            </section>
+
+            {/* Email Verification & Security Card */}
+            <section className="card p-6 space-y-4" aria-labelledby="security-status-heading">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <LockKeyhole size={18} className="text-[var(--primary)]" aria-hidden="true" />
+                  <h2 id="security-status-heading" className="text-base font-bold text-[var(--text)]">
+                    Reminders &amp; Security
+                  </h2>
+                </div>
+                <Link
+                  href="/app/settings"
+                  className="text-xs font-medium text-[var(--primary)] hover:underline flex items-center gap-1"
+                >
+                  <Calendar size={13} aria-hidden="true" />
+                  Configure Settings
+                </Link>
+              </div>
+
+              {/* Email status callout */}
+              {emailVerified ? (
+                <div className="p-3.5 rounded-xl bg-[var(--skip-bg)]/60 border border-[var(--skip)]/25 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ShieldCheck size={18} className="text-[var(--skip)] shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--text)]">
+                        Reminder email verified
+                      </p>
+                      <p className="text-xs text-[var(--muted)] truncate">
+                        {state.settings.reminderEmail}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/app/settings#reminder-email"
+                    className="text-xs font-medium text-[var(--skip)] hover:underline whitespace-nowrap"
+                  >
+                    Manage →
+                  </Link>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-[var(--later-bg)]/60 border border-[var(--later)]/25 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ShieldAlert size={18} className="text-[var(--later)] shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--text)]">
+                        Email verification pending
+                      </p>
+                      <p className="text-xs text-[var(--muted)] truncate">
+                        {state.settings.reminderEmail
+                          ? `Confirm ${state.settings.reminderEmail} via 6-digit OTP to enable reminders.`
+                          : "Add & verify your email to enable daily plan reminders."}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/app/settings#reminder-email"
+                    className="btn-secondary text-xs min-h-[36px] px-3 whitespace-nowrap"
+                  >
+                    Verify email →
+                  </Link>
+                </div>
               )}
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={changingPw}
-                  className="btn-primary text-sm"
-                >
-                  {changingPw ? "Updating…" : "Update password"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setChangeOpen(false);
-                    setChangeErr(null);
-                  }}
-                  className="btn-secondary text-sm"
-                >
-                  Cancel
-                </button>
+
+              {/* Active security controls */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[var(--muted)]">
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+                  <ShieldCheck size={14} className="text-[var(--skip)] shrink-0" aria-hidden="true" />
+                  <span>PBKDF2-SHA256 (100k rounds)</span>
+                </div>
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+                  <ShieldCheck size={14} className="text-[var(--skip)] shrink-0" aria-hidden="true" />
+                  <span>5-attempt brute-force lockout</span>
+                </div>
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+                  <Sparkles size={14} className="text-[var(--primary)] shrink-0" aria-hidden="true" />
+                  <span>Per-user isolated browser slot</span>
+                </div>
+                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+                  <Clock size={14} className="text-[var(--primary)] shrink-0" aria-hidden="true" />
+                  <span>Auto-expiring 8h session</span>
+                </div>
               </div>
-            </form>
-          )}
+            </section>
           </div>
         </div>
-
-        <p className="text-xs text-center text-[var(--muted)] px-2">
-          Private browser storage · PBKDF2-SHA256 encryption · 8h session protection
-        </p>
       </div>
     );
   }

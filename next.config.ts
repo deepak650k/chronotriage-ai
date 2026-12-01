@@ -2,20 +2,43 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
+function extractHttpsOrigin(raw?: string): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const u = new URL(raw.trim());
+    return u.protocol === "https:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+const botpressOrigins = Array.from(
+  new Set(
+    [
+      extractHttpsOrigin(process.env.NEXT_PUBLIC_BOTPRESS_INJECT_URL),
+      extractHttpsOrigin(process.env.NEXT_PUBLIC_BOTPRESS_CONFIG_URL),
+    ].filter((v): v is string => Boolean(v))
+  )
+);
+const extraScriptSrc = botpressOrigins.length ? ` ${botpressOrigins.join(" ")}` : "";
+const extraConnectSrc = botpressOrigins.length
+  ? ` ${botpressOrigins.join(" ")} https://messaging.botpress.cloud https://webchat.botpress.cloud`
+  : "";
+
 // ── Security headers applied to every response ────────────────────────────────
 // Follows Next.js App Router static-rendering CSP guidance (without nonces)
 // so static prerendering & RSC hydration work while blocking XSS/clickjacking.
 const cspDirectives = [
   "default-src 'self'",
   // 'unsafe-inline' allows Next.js RSC payload inline scripts; 'unsafe-eval' only in dev
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${extraScriptSrc}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
   // Audio briefing uses object URLs (blob:)
   "media-src 'self' blob:",
-  // All third-party calls (Zapier, Gemini, ElevenLabs) run server-side via /api/*
-  "connect-src 'self'",
+  // All third-party API calls (Zapier, Gemini, ElevenLabs) run server-side via /api/*
+  `connect-src 'self'${extraConnectSrc}`,
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",

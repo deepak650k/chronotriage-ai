@@ -2,10 +2,11 @@
 // Ensures reminder emails can ONLY be dispatched to addresses the user proved ownership
 // of via a time-limited 6-digit email verification code, plus optional env allowlist.
 
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const VERIFIED_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+let devEphemeralSecret: string | null = null;
 
 interface ChallengePayload {
   e: string; // normalized lowercase email
@@ -20,12 +21,11 @@ interface VerifiedPayload {
 }
 
 function getSecret(): string | null {
-  const raw =
-    process.env.EMAIL_VERIFY_SECRET?.trim() ||
-    process.env.ZAPIER_WEBHOOK_URL?.trim();
+  const raw = process.env.EMAIL_VERIFY_SECRET?.trim();
   if (raw) return raw;
   if (process.env.NODE_ENV !== "production") {
-    return "chronotriage-dev-verify-secret";
+    devEphemeralSecret ??= randomBytes(32).toString("hex");
+    return devEphemeralSecret;
   }
   return null;
 }

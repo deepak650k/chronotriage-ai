@@ -29,17 +29,20 @@ Triage labels are computed deterministically in [`lib/triage.ts`](lib/triage.ts)
 | Variable | Scope | Purpose |
 | --- | --- | --- |
 | `ZAPIER_WEBHOOK_URL` | Server | Catch Hook URL for Gmail daily reminders (`/api/reminders`) |
-| `NEXT_PUBLIC_BOTPRESS_INJECT_URL` | Public | Botpress Webchat script URL |
-| `NEXT_PUBLIC_BOTPRESS_CONFIG_URL` | Public | Botpress Webchat config script URL |
+| `ZAPIER_VERIFY_WEBHOOK_URL` | Server | Dedicated Catch Hook URL for 6-digit OTP verification emails (`/api/reminders/verify`) |
+| `EMAIL_VERIFY_SECRET` | Server | Cryptographic secret (HMAC-SHA256) used to sign OTP challenges & verified-email tokens |
+| `ALLOWED_REMINDER_EMAILS` | Server | Optional comma-separated allowlist restricting reminder recipients |
+| `NEXT_PUBLIC_BOTPRESS_INJECT_URL` | Public | Optional Botpress Webchat HTTPS script URL |
+| `NEXT_PUBLIC_BOTPRESS_CONFIG_URL` | Public | Optional Botpress Webchat HTTPS config script URL |
 | `ELEVENLABS_API_KEY` | Server | ElevenLabs API key for voice briefing (`/api/briefing`, stretch) |
 | `ELEVENLABS_VOICE_ID` | Server | ElevenLabs voice ID (`/api/briefing`, stretch) |
-| `LLM_API_KEY` | Server | Optional Google Gemini API key for rewriting reasons (`/api/explain`, stretch) |
+| `LLM_API_KEY` | Server | Optional Google Gemini API key for rewriting reasons (`/api/explain`, `/api/chat`) |
 
 ## Deployment & Integrations
 
 - **Vercel:** Push to GitHub, import repo in Vercel, add the environment variables above in Project Settings, and deploy.
-- **Zapier:** Create a Catch Hook trigger -> Gmail Send Email action mapping `email`, `date`, `mustDo`, `skipSuggestions`, and `loadRatio`.
-- **Botpress:** Create ChronoBot using the Webchat channel (not Viber), paste persona + KB from `docs/BOTPRESS.md`, publish, and set both `NEXT_PUBLIC_BOTPRESS_*` variables.
+- **Zapier:** Create a Catch Hook trigger -> Gmail Send Email action for `/api/reminders`, plus a second Catch Hook for `/api/reminders/verify` OTP codes.
+- **Botpress:** Create ChronoBot using the Webchat channel (not Viber), set both `NEXT_PUBLIC_BOTPRESS_*` HTTPS variables, or leave them unset to use the built-in ChronoBot assistant.
 
 ## Limitations & Team Roles
 

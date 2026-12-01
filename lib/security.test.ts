@@ -51,6 +51,23 @@ describe("isCsrfBlocked", () => {
     });
     expect(isCsrfBlocked(evilOrigin)).toBe(true);
 
+    // Custom header must NOT bypass an untrusted Origin header
+    const evilWithHeader = new Request("https://chronotriage-ai.vercel.app/api/chat", {
+      method: "POST",
+      headers: {
+        origin: "https://evil-phishing.example.com",
+        "x-chronotriage-client": "1",
+      },
+    });
+    expect(isCsrfBlocked(evilWithHeader)).toBe(true);
+
+    // Non-HTTPS Vercel origin must be blocked
+    const insecureOrigin = new Request("https://chronotriage-ai.vercel.app/api/chat", {
+      method: "POST",
+      headers: { origin: "http://chronotriage-ai.vercel.app" },
+    });
+    expect(isCsrfBlocked(insecureOrigin)).toBe(true);
+
     const noOrigin = new Request("https://chronotriage-ai.vercel.app/api/chat", {
       method: "POST",
     });

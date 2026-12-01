@@ -1,0 +1,26 @@
+title = "ChronoTriage AI Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "zapier-catch-hook-url"
+description = "Zapier Catch Hook webhook URL"
+regex = '''https://hooks\.zapier\.com/hooks/catch/\d+/[A-Za-z0-9_-]{8,}'''
+tags = ["webhook", "zapier"]
+
+[[rules]]
+id = "google-api-key"
+description = "Google / Gemini API key"
+regex = '''AIza[0-9A-Za-z_-]{20,}'''
+tags = ["google", "gemini"]
+
+[allowlist]
+description = "Allow documentation placeholder examples and tests"
+paths = [
+  '''^\.env\.example$''',
+  '''\.test\.ts$''',
+]
+regexes = [
+  '''https://hooks\.zapier\.com/hooks/catch/(1234567|YOUR_ID)/''',
+]

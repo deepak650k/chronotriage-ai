@@ -45,21 +45,22 @@ const ALLOWED_HOSTS = new Set([
 ]);
 
 export function isCsrfBlocked(req: Request): boolean {
-  // Allow requests that carry the custom header ChronoBot sets
-  // (browsers always enforce same-origin for custom headers, so its presence
-  //  is a valid CSRF signal in this context).
-  if (req.headers.get("x-chronotriage-client") === "1") return false;
-
   const origin = req.headers.get("origin") ?? req.headers.get("referer") ?? "";
-  if (!origin) return true; // No origin header → reject
 
-  try {
-    const { hostname } = new URL(origin);
-    // Allow any subdomain of vercel.app (preview deployments) and localhost
-    const isVercel = hostname.endsWith(".vercel.app") || hostname === "chronotriage-ai.vercel.app";
-    const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
-    return !isVercel && !isLocal && !ALLOWED_HOSTS.has(hostname);
-  } catch {
-    return true; // Malformed URL → reject
+  // When Origin/Referer is present, ALWAYS validate it (custom headers never override an untrusted origin).
+  if (origin) {
+    try {
+      const { hostname, protocol } = new URL(origin);
+      const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
+      const isVercel =
+        protocol === "https:" &&
+        (hostname.endsWith(".vercel.app") || hostname === "chronotriage-ai.vercel.app");
+      return !isVercel && !isLocal && !(protocol === "https:" && ALLOWED_HOSTS.has(hostname));
+    } catch {
+      return true; // Malformed URL → reject
+    }
   }
+
+  // Only allow missing Origin/Referer when our explicit client header is present.
+  return req.headers.get("x-chronotriage-client") !== "1";
 }

@@ -59,13 +59,24 @@ export const metadata: Metadata = {
   },
 };
 
+function isHttpsUrl(raw?: string): raw is string {
+  if (!raw) return false;
+  try {
+    return new URL(raw).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const botpressInject = process.env.NEXT_PUBLIC_BOTPRESS_INJECT_URL?.trim();
-  const botpressConfig = process.env.NEXT_PUBLIC_BOTPRESS_CONFIG_URL?.trim();
+  const rawInject = process.env.NEXT_PUBLIC_BOTPRESS_INJECT_URL?.trim();
+  const rawConfig = process.env.NEXT_PUBLIC_BOTPRESS_CONFIG_URL?.trim();
+  const botpressInject = isHttpsUrl(rawInject) ? rawInject : undefined;
+  const botpressConfig = isHttpsUrl(rawConfig) ? rawConfig : undefined;
 
   return (
     <html
@@ -87,8 +98,8 @@ export default function RootLayout({
 
         {botpressInject && botpressConfig ? (
           <>
-            <Script src={botpressInject} strategy="afterInteractive" />
-            <Script src={botpressConfig} strategy="afterInteractive" />
+            <Script src={botpressInject} strategy="afterInteractive" crossOrigin="anonymous" />
+            <Script src={botpressConfig} strategy="afterInteractive" crossOrigin="anonymous" />
           </>
         ) : null}
       </body>

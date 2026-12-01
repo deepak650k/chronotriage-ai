@@ -7,14 +7,14 @@ import { verifyEmailToken } from "@/lib/emailVerify";
 
 const Item = z.object({
   title: z.string().max(80),
-  dueDate: z.string(),
+  dueDate: z.string().trim().min(1).max(32),
   reason: z.string().max(300),
 });
 
 const Body = z.object({
   email: z.string().email().max(254),
   verifiedToken: z.string().min(10).max(512),
-  date: z.string(),
+  date: z.string().trim().min(1).max(32),
   mustDo: z.array(Item).max(20),
   skipSuggestions: z.array(Item).max(20),
   loadRatio: z.number().min(0).max(10),
@@ -55,11 +55,15 @@ export async function POST(req: Request) {
     );
   }
 
+  const { verifiedToken: _verifiedToken, ...forwardData } = parsed.data;
+  void _verifiedToken;
+
   try {
     const r = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...parsed.data, email }),
+      body: JSON.stringify({ ...forwardData, email }),
+      signal: AbortSignal.timeout(8000),
     });
     if (!r.ok) {
       return NextResponse.json(

@@ -516,3 +516,40 @@ export async function changeAccountPassword(params: {
   return commitNewPassword(params);
 }
 
+/**
+ * Permanently deletes a local account after confirming its current password,
+ * and clears any active session belonging to that account.
+ */
+export async function deleteAccount(params: {
+  email: string;
+  password: string;
+}): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
+  const email = params.email.trim().toLowerCase();
+  if (!isValidEmail(email)) {
+    return { ok: false, error: "Please enter a valid email address." };
+  }
+  if (!params.password) {
+    return { ok: false, error: "Please enter your password to confirm deletion." };
+  }
+
+  const accounts = loadAccounts();
+  const idx = accounts.findIndex((a) => a.email === email);
+  if (idx === -1) {
+    return { ok: false, error: "Account not found." };
+  }
+
+  const target = accounts[idx];
+  const valid = await verifyPassword(params.password, target.passwordHash);
+  if (!valid) {
+    return { ok: false, error: "Incorrect password. Account was not deleted." };
+  }
+
+  saveAccounts(accounts.filter((a) => a.email !== email));
+
+  const active = getSessionUser();
+  if (active && active.email === email) {
+    clearSessionUser();
+  }
+  return { ok: true, userId: target.id };
+}
+

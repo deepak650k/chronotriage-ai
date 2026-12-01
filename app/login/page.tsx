@@ -20,6 +20,7 @@ import {
   KeyRound,
   ShieldCheck,
   ListTodo,
+  Trash2,
 } from "lucide-react";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
@@ -103,7 +104,7 @@ function PasswordStrengthMeter({ password }: { password: string }) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, state, triageResults, today, login, register, updateProfile, logout, isLoaded } = useApp();
+  const { user, state, triageResults, today, login, register, updateProfile, deleteAccount, logout, isLoaded } = useApp();
   const { showToast } = useToast();
 
   const [mode, setMode] = useState<AuthMode>("signin");
@@ -139,6 +140,11 @@ export default function LoginPage() {
   const [nextPw, setNextPw] = useState("");
   const [changeErr, setChangeErr] = useState<string | null>(null);
   const [changingPw, setChangingPw] = useState(false);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePw, setDeletePw] = useState("");
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const todayIso = today ? today.toISOString().slice(0, 10) : undefined;
 
@@ -464,6 +470,27 @@ export default function LoginPage() {
       showToast("Profile updated.");
     };
 
+    const handleDeleteAccount = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setDeleteErr(null);
+      setDeleting(true);
+      try {
+        const res = await deleteAccount(deletePw);
+        if (!res.ok) {
+          setDeleteErr(res.error);
+          return;
+        }
+        setDeletePw("");
+        setDeleteOpen(false);
+        setName("");
+        setEmail("");
+        setPassword("");
+        showToast("Your account and profile tasks have been deleted.");
+      } finally {
+        setDeleting(false);
+      }
+    };
+
     return (
       <div className="max-w-[960px] mx-auto px-4 md:px-6 lg:px-8 py-8 md:py-10 space-y-6 pb-24 sm:pb-12">
         {/* Top Page Header */}
@@ -536,6 +563,7 @@ export default function LoginPage() {
                   onClick={() => {
                     setEditOpen((v) => !v);
                     setChangeOpen(false);
+                    setDeleteOpen(false);
                     setEditName(user.name);
                     setEditDob(user.dob ?? "");
                     setEditGender(user.gender ?? "");
@@ -555,6 +583,7 @@ export default function LoginPage() {
                   onClick={() => {
                     setChangeOpen((v) => !v);
                     setEditOpen(false);
+                    setDeleteOpen(false);
                     setChangeErr(null);
                   }}
                   aria-expanded={changeOpen}
@@ -576,6 +605,26 @@ export default function LoginPage() {
                 >
                   <LogOut size={15} aria-hidden="true" />
                   Sign out
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteOpen((v) => !v);
+                    setEditOpen(false);
+                    setChangeOpen(false);
+                    setDeletePw("");
+                    setDeleteErr(null);
+                  }}
+                  aria-expanded={deleteOpen}
+                  className={cn(
+                    "w-full gap-2 text-sm whitespace-nowrap",
+                    deleteOpen
+                      ? "btn-danger"
+                      : "btn-secondary text-[var(--must)] hover:border-[var(--must)]/50"
+                  )}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Delete account
                 </button>
               </div>
             </div>
@@ -739,6 +788,81 @@ export default function LoginPage() {
                       onClick={() => {
                         setChangeOpen(false);
                         setChangeErr(null);
+                      }}
+                      className="btn-secondary text-sm"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+
+            {deleteOpen && (
+              <section
+                className="card p-6 space-y-4 border border-[var(--must)]/40"
+                aria-label="Delete account"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-[var(--must)] flex items-center gap-2">
+                    <Trash2 size={16} aria-hidden="true" />
+                    Delete account permanently
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteOpen(false);
+                      setDeletePw("");
+                      setDeleteErr(null);
+                    }}
+                    className="text-xs text-[var(--muted)] hover:text-[var(--text)]"
+                  >
+                    Close
+                  </button>
+                </div>
+                <p className="text-xs text-[var(--muted)] leading-relaxed">
+                  This permanently removes your account (<strong className="text-[var(--text)]">{user.email}</strong>) and all tasks and settings stored for this profile in this browser. This cannot be undone.
+                </p>
+                <form onSubmit={handleDeleteAccount} noValidate className="space-y-4">
+                  <div className="space-y-1">
+                    <label htmlFor="delete-pw" className="label">
+                      Confirm your password
+                    </label>
+                    <input
+                      id="delete-pw"
+                      type="password"
+                      autoComplete="current-password"
+                      value={deletePw}
+                      onChange={(e) => setDeletePw(e.target.value)}
+                      placeholder="Enter your password to confirm"
+                      className="input"
+                      required
+                    />
+                  </div>
+                  {deleteErr && (
+                    <p
+                      role="alert"
+                      className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                    >
+                      <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                      <span>{deleteErr}</span>
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="submit"
+                      disabled={deleting}
+                      className="btn-danger text-sm gap-1.5"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      {deleting ? "Deleting…" : "Permanently delete account"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteOpen(false);
+                        setDeletePw("");
+                        setDeleteErr(null);
                       }}
                       className="btn-secondary text-sm"
                     >

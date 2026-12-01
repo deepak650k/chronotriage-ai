@@ -11,6 +11,7 @@ import {
   resetAccountPassword,
   changeAccountPassword,
   updateAccountProfile,
+  deleteAccount,
   validateDob,
 } from "./auth";
 
@@ -223,5 +224,37 @@ describe("auth", () => {
       expect(getSessionUser()?.dob).toBe("2004-06-15");
       expect(getSessionUser()?.gender).toBe("prefer_not_to_say");
     }
+  });
+
+  it("deletes account and active session only when password matches", async () => {
+    await registerAccount({
+      name: "Ananya",
+      email: "ananya@college.edu",
+      password: STRONG_PASS,
+    });
+    await registerAccount({
+      name: "Rohan",
+      email: "rohan@college.edu",
+      password: STRONG_PASS,
+    });
+    expect(getSessionUser()?.email).toBe("rohan@college.edu");
+
+    const bad = await deleteAccount({
+      email: "rohan@college.edu",
+      password: "WrongPassword1!",
+    });
+    expect(bad.ok).toBe(false);
+    expect(hasAccount("rohan@college.edu")).toBe(true);
+    expect(getSessionUser()?.email).toBe("rohan@college.edu");
+
+    const ok = await deleteAccount({
+      email: "rohan@college.edu",
+      password: STRONG_PASS,
+    });
+    expect(ok.ok).toBe(true);
+    expect(hasAccount("rohan@college.edu")).toBe(false);
+    expect(getSessionUser()).toBeNull();
+    // Other local accounts stay intact
+    expect(hasAccount("ananya@college.edu")).toBe(true);
   });
 });

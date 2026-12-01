@@ -18,6 +18,7 @@ import {
   loginAccount,
   registerAccount,
   updateAccountProfile,
+  deleteAccount as deleteStoredAccount,
   type UserProfile,
   type Gender,
 } from "./auth";
@@ -127,6 +128,9 @@ interface AppContextValue {
     dob?: string;
     gender?: Gender;
   }) => { ok: true; user: UserProfile } | { ok: false; error: string };
+  deleteAccount: (
+    password: string
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
   logout: () => void;
   isLoaded: boolean;
   today: Date | null;
@@ -284,17 +288,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
-  const logout = useCallback(() => {
+  const switchToGuestSession = useCallback(() => {
     clearSessionUser();
-    // Reload the guest slot (blank or any pre-login guest data)
     const guestState = loadState(undefined);
     dispatch({ type: "HYDRATE", state: guestState, user: null });
-    // Clear email verification tokens so the next user starts unverified
     dispatch({
       type: "UPDATE_SETTINGS",
       settings: { verifiedReminderEmail: "", verifiedEmailToken: "" },
     });
   }, []);
+
+  const logout = useCallback(() => {
+    switchToGuestSession();
+  }, [switchToGuestSession]);
+
+  const deleteAccount = useCallback(
+    async (password: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+      if (!user) return { ok: false, error: "Sign in first to delete your account." };
+      const res = await deleteStoredAccount({ email: user.email, password });
+      if (!res.ok) return res;
+      resetState(res.userId);
+      switchToGuestSession();
+      return { ok: true };
+    },
+    [user, switchToGuestSession]
+  );
 
   return (
     <AppContext.Provider
@@ -312,6 +330,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         login,
         register,
         updateProfile,
+        deleteAccount,
         logout,
         isLoaded,
         today,

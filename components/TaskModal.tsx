@@ -154,7 +154,7 @@ function TaskModalInner({
   );
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [showMore, setShowMore] = useState<boolean>(() =>
-    Boolean(task && (task.notes || task.dependsOn.length > 0 || task.userOverride))
+    Boolean(task && (task.notes || task.userOverride))
   );
   const [showExactScore, setShowExactScore] = useState<boolean>(false);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -163,16 +163,6 @@ function TaskModalInner({
 
   const liveErrors = useMemo(() => validate(form), [form]);
   const isValid = Object.keys(liveErrors).length === 0;
-
-  const openPeers = useMemo(
-    () =>
-      state.tasks.filter(
-        (t) =>
-          t.id !== task?.id &&
-          (t.status === "todo" || t.status === "in_progress")
-      ),
-    [state.tasks, task?.id]
-  );
 
   // Real-time priority preview so students see the bucket BEFORE hitting Save
   const preview = useMemo(() => {
@@ -609,8 +599,7 @@ function TaskModalInner({
                 className="flex items-center justify-between w-full text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] py-1 focus-ring rounded"
               >
                 <span>
-                  More options (notes{openPeers.length > 0 ? ", prerequisites" : ""}
-                  {task ? ", label override" : ""})
+                  More options (notes{task ? ", label override" : ""})
                 </span>
                 {showMore ? (
                   <ChevronUp size={15} aria-hidden="true" />
@@ -631,39 +620,6 @@ function TaskModalInner({
                       placeholder="Links, chapter pages, or submission checklist..."
                     />
                   </Field>
-
-                  {openPeers.length > 0 && (
-                    <fieldset className="space-y-1.5">
-                      <legend className="label text-xs">Depends on (prerequisites)</legend>
-                      <p className="text-[11px] text-[var(--muted)]">
-                        Tasks others depend on are never marked Safe to Skip.
-                      </p>
-                      <div className="max-h-28 overflow-y-auto border border-[var(--border)] rounded-lg p-2 space-y-1 bg-[var(--bg)]">
-                        {openPeers.map((other) => {
-                          const checked = form.dependsOn.includes(other.id);
-                          return (
-                            <label
-                              key={other.id}
-                              className="flex items-center gap-2 text-sm text-[var(--text)] cursor-pointer py-0.5"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={(e) => {
-                                  const next = e.target.checked
-                                    ? [...form.dependsOn, other.id]
-                                    : form.dependsOn.filter((id) => id !== other.id);
-                                  setForm({ ...form, dependsOn: next });
-                                }}
-                                className="accent-[var(--primary)] w-4 h-4"
-                              />
-                              <span className="truncate">{other.title}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </fieldset>
-                  )}
 
                   {task && (
                     <div className="space-y-1.5">

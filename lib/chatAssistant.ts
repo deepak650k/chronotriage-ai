@@ -35,7 +35,7 @@ export const WEBSITE_KNOWLEDGE_BASE = `WEBSITE PAGES & FEATURES:
 - Settings (/app/settings): Weekly capacity hours (default 20 h), daily study hours (default 3 h), reminder email, voice briefing toggle, theme (Light, Dark, System), Load demo data, Export JSON backup, and Reset all data.
 - Login (/login): Optional browser student profile (Sign in / Create account) or guest mode; can auto-save your email for daily Zapier email reminders.
 - About (/about): Full scoring formula, urgency table, category rules, 3 team roles, tools used, privacy note, and limitations.
-- Add Task modal: Quick study presets (Assignment, Exam/Quiz, Lab Report, Reading, Club/Extra), quick course pills, due date shortcuts, effort pills, importance 1–10, and prerequisites ("Depends on").
+- Add Task modal: Quick study presets (Assignment, Exam/Quiz, Lab Report, Reading, Club/Extra), quick course pills, due date shortcuts, effort pills, Low/Medium/High/Critical priority (plus 1–10 slider), live bucket preview, and Save & add another.
 - Reminders & Extras: Zapier Catch Hook -> Gmail sends today's plan on button click; ElevenLabs speaks today's briefing; Gemini optionally rephrases explanations; tasks stay privately in browser localStorage (chronotriage:v1) with zero trackers.`;
 
 const CATEGORY_NAME: Record<"must" | "later" | "skip", string> = {
@@ -93,7 +93,7 @@ const TOPIC_RULES: TopicRule[] = [
   {
     keywords: ["depend", "prerequisite", "blocked"],
     answer: () =>
-      "In the Add/Edit Task modal, you can mark tasks under 'Depends on'. Any task that another open task depends on is never marked Safe to Skip.",
+      "If a task must never be marked Safe to Skip because another task relies on it, click 'Change label' on its card (or open Edit → More options) and pin it to Must Do or Schedule Later.",
   },
   {
     keywords: ["theme", "dark", "light", "mode", "color", "colour"],

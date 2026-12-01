@@ -48,15 +48,15 @@ const STEPS = [
   },
   {
     num: "03",
-    title: "Add deadlines, weights & prerequisites",
+    title: "Add deadlines & priority weights",
     icon: PlusCircle,
     href: "/app/tasks",
     cta: "Open Task Manager",
     summary:
       "Click '+ Add task' in the top bar (or try 'Load demo data' in Settings first to explore sample student deadlines).",
     bullets: [
-      "Fill in Title, Course label, Due date, Estimated hours (0.5–40h), and Importance (1–10).",
-      "Need to finish another task first? Select prerequisite tasks under 'Depends on' — prerequisites with open dependents are automatically protected from being marked Safe to Skip.",
+      "Pick a quick template (Assignment, Exam / Quiz, Lab Report, Reading, Club / Extra), fill in Title, Course tag, Due date, and Hours.",
+      "Choose Low, Medium, High, or Critical priority (or fine-tune 1–10) and see your suggested bucket before saving — or use 'Save & add another' to enter a full week quickly.",
       "Every task title and note is automatically sanitized to keep your workspace clean and safe.",
     ],
   },

@@ -17,7 +17,9 @@ import {
   clearSessionUser,
   loginAccount,
   registerAccount,
+  updateAccountProfile,
   type UserProfile,
+  type Gender,
 } from "./auth";
 import { triage } from "./triage";
 import { createDemoTasks } from "./demoData";
@@ -117,8 +119,14 @@ interface AppContextValue {
     name: string,
     email: string,
     password: string,
-    useForReminders?: boolean
+    useForReminders?: boolean,
+    profile?: { dob?: string; gender?: Gender }
   ) => Promise<{ ok: true; user: UserProfile } | { ok: false; error: string }>;
+  updateProfile: (patch: {
+    name?: string;
+    dob?: string;
+    gender?: Gender;
+  }) => { ok: true; user: UserProfile } | { ok: false; error: string };
   logout: () => void;
   isLoaded: boolean;
   today: Date | null;
@@ -225,8 +233,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const register = useCallback(
-    async (name: string, email: string, password: string, useForReminders = true) => {
-      const res = await registerAccount({ name, email, password });
+    async (
+      name: string,
+      email: string,
+      password: string,
+      useForReminders = true,
+      profile?: { dob?: string; gender?: Gender }
+    ) => {
+      const res = await registerAccount({
+        name,
+        email,
+        password,
+        dob: profile?.dob,
+        gender: profile?.gender,
+      });
       if (!res.ok) return res;
       // On first registration: carry any guest tasks into the new user's slot
       migrateGuestToUser(res.user.id);
@@ -239,6 +259,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return res;
     },
     []
+  );
+
+  const updateProfile = useCallback(
+    (patch: { name?: string; dob?: string; gender?: Gender }) => {
+      if (!user) return { ok: false as const, error: "Sign in first to edit your profile." };
+      const res = updateAccountProfile({ email: user.email, ...patch });
+      if (res.ok) {
+        dispatch({ type: "SET_USER", user: res.user });
+      }
+      return res;
+    },
+    [user]
   );
 
   const logout = useCallback(() => {
@@ -268,6 +300,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         user,
         login,
         register,
+        updateProfile,
         logout,
         isLoaded,
         today,

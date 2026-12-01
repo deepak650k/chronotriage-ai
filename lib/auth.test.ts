@@ -10,6 +10,8 @@ import {
   hasAccount,
   resetAccountPassword,
   changeAccountPassword,
+  updateAccountProfile,
+  validateDob,
 } from "./auth";
 
 function createMockStorage() {
@@ -187,5 +189,39 @@ describe("auth", () => {
     clearSessionUser();
     const loginNew = await loginAccount({ email: "zoya@college.edu", password: "UpdatedPass99!" });
     expect(loginNew.ok).toBe(true);
+  });
+
+  it("stores and updates optional DOB and gender on profile", async () => {
+    expect(validateDob("2099-01-01")).not.toBeNull();
+    expect(validateDob("2004-02-31")).not.toBeNull();
+    expect(validateDob("2004-05-12")).toBeNull();
+
+    const reg = await registerAccount({
+      name: "Meera",
+      email: "meera@college.edu",
+      password: STRONG_PASS,
+      dob: "2004-05-12",
+      gender: "female",
+    });
+    expect(reg.ok).toBe(true);
+    if (reg.ok) {
+      expect(reg.user.dob).toBe("2004-05-12");
+      expect(reg.user.gender).toBe("female");
+    }
+
+    const updated = updateAccountProfile({
+      email: "meera@college.edu",
+      name: "Meera K",
+      dob: "2004-06-15",
+      gender: "prefer_not_to_say",
+    });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.user.name).toBe("Meera K");
+      expect(updated.user.dob).toBe("2004-06-15");
+      expect(updated.user.gender).toBe("prefer_not_to_say");
+      expect(getSessionUser()?.dob).toBe("2004-06-15");
+      expect(getSessionUser()?.gender).toBe("prefer_not_to_say");
+    }
   });
 });

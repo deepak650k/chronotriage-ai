@@ -28,9 +28,12 @@ import { useToast } from "@/components/Toast";
 import {
   isValidEmail,
   validatePasswordStrength,
+  validateDob,
   hasAccount,
   resetAccountPassword,
   changeAccountPassword,
+  GENDER_LABELS,
+  type Gender,
 } from "@/lib/auth";
 import { isReminderEmailVerified } from "@/lib/storage";
 import { isOpen } from "@/lib/triage";
@@ -103,11 +106,13 @@ function PasswordStrengthMeter({ password }: { password: string }) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, state, triageResults, login, register, logout, isLoaded } = useApp();
+  const { user, state, triageResults, today, login, register, updateProfile, logout, isLoaded } = useApp();
   const { showToast } = useToast();
 
   const [mode, setMode] = useState<AuthMode>("signin");
   const [name, setName] = useState("");
+  const [dob, setDob] = useState("");
+  const [gender, setGender] = useState<Gender>("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -121,12 +126,20 @@ export default function LoginPage() {
   const [newPassword, setNewPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
 
-  // Change-password state (used when already signed in)
+  // Signed-in profile edit & change-password state
+  const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editDob, setEditDob] = useState("");
+  const [editGender, setEditGender] = useState<Gender>("");
+  const [editErr, setEditErr] = useState<string | null>(null);
+
   const [changeOpen, setChangeOpen] = useState(false);
   const [currPw, setCurrPw] = useState("");
   const [nextPw, setNextPw] = useState("");
   const [changeErr, setChangeErr] = useState<string | null>(null);
   const [changingPw, setChangingPw] = useState(false);
+
+  const todayIso = today ? today.toISOString().slice(0, 10) : undefined;
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
@@ -149,6 +162,11 @@ export default function LoginPage() {
       return;
     }
     if (mode === "signup") {
+      const dobErr = validateDob(dob);
+      if (dobErr) {
+        setError(dobErr);
+        return;
+      }
       const pwErr = validatePasswordStrength(password);
       if (pwErr) {
         setError(pwErr);
@@ -163,7 +181,7 @@ export default function LoginPage() {
     try {
       const res =
         mode === "signup"
-          ? await register(name, email, password, useForReminders)
+          ? await register(name, email, password, useForReminders, { dob, gender })
           : await login(email, password, useForReminders);
 
       if (!res.ok) {
@@ -313,6 +331,19 @@ export default function LoginPage() {
     const mustCount = Array.from(triageResults.values()).filter((r) => r.category === "must").length;
     const emailVerified = isReminderEmailVerified(state.settings);
     const initial = (user.name.trim()[0] ?? "S").toUpperCase();
+    const genderLabel = user.gender ? GENDER_LABELS[user.gender] : "";
+
+    const handleSaveProfile = (e: React.FormEvent) => {
+      e.preventDefault();
+      setEditErr(null);
+      const res = updateProfile({ name: editName, dob: editDob, gender: editGender });
+      if (!res.ok) {
+        setEditErr(res.error);
+        return;
+      }
+      setEditOpen(false);
+      showToast("Profile updated.");
+    };
 
     return (
       <div className="max-w-[540px] mx-auto px-4 py-10 md:py-14 space-y-5">
@@ -334,6 +365,11 @@ export default function LoginPage() {
                   </span>
                 </div>
                 <p className="text-sm text-[var(--muted)] truncate">{user.email}</p>
+                {(user.dob || genderLabel) && (
+                  <p className="text-xs text-[var(--muted)] mt-0.5">
+                    {[user.dob ? `DOB: ${user.dob}` : "", genderLabel].filter(Boolean).join(" · ")}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -401,11 +437,27 @@ export default function LoginPage() {
                 Open dashboard
                 <ArrowRight size={16} aria-hidden="true" />
               </Link>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditOpen((v) => !v);
+                    setChangeOpen(false);
+                    setEditName(user.name);
+                    setEditDob(user.dob ?? "");
+                    setEditGender(user.gender ?? "");
+                    setEditErr(null);
+                  }}
+                  className="btn-secondary gap-1.5 text-sm whitespace-nowrap"
+                >
+                  <User size={15} aria-hidden="true" />
+                  Edit profile
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setChangeOpen((v) => !v);
+                    setEditOpen(false);
                     setChangeErr(null);
                   }}
                   className="btn-secondary gap-1.5 text-sm whitespace-nowrap"
@@ -426,6 +478,86 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
+            {editOpen && (
+              <form
+                onSubmit={handleSaveProfile}
+                noValidate
+                className="pt-4 border-t border-[var(--border)] space-y-3"
+              >
+                <div className="space-y-1">
+                  <label htmlFor="edit-name" className="label">
+                    Name
+                  </label>
+                  <input
+                    id="edit-name"
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="Your name"
+                    className="input"
+                    required
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="edit-dob" className="label">
+                      Date of birth
+                    </label>
+                    <input
+                      id="edit-dob"
+                      type="date"
+                      max={todayIso}
+                      min="1900-01-01"
+                      value={editDob}
+                      onChange={(e) => setEditDob(e.target.value)}
+                      className="input"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="edit-gender" className="label">
+                      Gender
+                    </label>
+                    <select
+                      id="edit-gender"
+                      value={editGender}
+                      onChange={(e) => setEditGender(e.target.value as Gender)}
+                      className="input"
+                    >
+                      <option value="">Not specified</option>
+                      <option value="female">Female</option>
+                      <option value="male">Male</option>
+                      <option value="non_binary">Non-binary</option>
+                      <option value="prefer_not_to_say">Prefer not to say</option>
+                    </select>
+                  </div>
+                </div>
+                {editErr && (
+                  <p
+                    role="alert"
+                    className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                  >
+                    <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                    <span>{editErr}</span>
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button type="submit" className="btn-primary text-sm">
+                    Save profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditOpen(false);
+                      setEditErr(null);
+                    }}
+                    className="btn-secondary text-sm"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
 
             {changeOpen && (
             <form
@@ -568,28 +700,65 @@ export default function LoginPage() {
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {mode === "signup" && (
-                <div className="space-y-1">
-                  <label htmlFor="auth-name" className="label">
-                    First name
-                  </label>
-                  <div className="relative">
-                    <User
-                      size={16}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="auth-name"
-                      type="text"
-                      autoComplete="given-name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Aarav"
-                      className="input pl-9"
-                      required
-                    />
+                <>
+                  <div className="space-y-1">
+                    <label htmlFor="auth-name" className="label">
+                      First name
+                    </label>
+                    <div className="relative">
+                      <User
+                        size={16}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="auth-name"
+                        type="text"
+                        autoComplete="given-name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Aarav"
+                        className="input pl-9"
+                        required
+                      />
+                    </div>
                   </div>
-                </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor="auth-dob" className="label">
+                        Date of birth <span className="font-normal text-[var(--muted)]">(optional)</span>
+                      </label>
+                      <input
+                        id="auth-dob"
+                        type="date"
+                        autoComplete="bday"
+                        max={todayIso}
+                        min="1900-01-01"
+                        value={dob}
+                        onChange={(e) => setDob(e.target.value)}
+                        className="input"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="auth-gender" className="label">
+                        Gender <span className="font-normal text-[var(--muted)]">(optional)</span>
+                      </label>
+                      <select
+                        id="auth-gender"
+                        value={gender}
+                        onChange={(e) => setGender(e.target.value as Gender)}
+                        className="input"
+                      >
+                        <option value="">Select…</option>
+                        <option value="female">Female</option>
+                        <option value="male">Male</option>
+                        <option value="non_binary">Non-binary</option>
+                        <option value="prefer_not_to_say">Prefer not to say</option>
+                      </select>
+                    </div>
+                  </div>
+                </>
               )}
 
               <div className="space-y-1">

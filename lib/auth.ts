@@ -8,10 +8,21 @@
 
 import { sanitizeName } from "./sanitize";
 
+export type Gender = "female" | "male" | "non_binary" | "prefer_not_to_say" | "";
+
+export const GENDER_LABELS: Record<Exclude<Gender, "">, string> = {
+  female: "Female",
+  male: "Male",
+  non_binary: "Non-binary",
+  prefer_not_to_say: "Prefer not to say",
+};
+
 export interface UserProfile {
   id: string;
   name: string;
   email: string;
+  dob?: string; // "YYYY-MM-DD"
+  gender?: Gender;
   createdAt: string;
 }
 
@@ -19,6 +30,8 @@ interface StoredAccount {
   id: string;
   name: string;
   email: string;
+  dob?: string;
+  gender?: Gender;
   passwordHash: string; // "pbkdf2$100000$<salt>$<hash>" or legacy "<salt>:<sha256>"
   createdAt: string;
   failedAttempts: number;
@@ -182,6 +195,53 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+const VALID_GENDERS = new Set<Gender>([
+  "",
+  "female",
+  "male",
+  "non_binary",
+  "prefer_not_to_say",
+]);
+
+function normalizeGender(raw?: string): Gender {
+  const val = (raw ?? "").trim() as Gender;
+  return VALID_GENDERS.has(val) ? val : "";
+}
+
+/** Validates optional DOB ("YYYY-MM-DD"). Returns null if empty or valid. */
+export function validateDob(raw?: string): string | null {
+  const dob = (raw ?? "").trim();
+  if (!dob) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+    return "Please enter a valid date of birth (YYYY-MM-DD).";
+  }
+  const [y, m, d] = dob.split("-").map(Number);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  if (
+    parsed.getUTCFullYear() !== y ||
+    parsed.getUTCMonth() !== m - 1 ||
+    parsed.getUTCDate() !== d
+  ) {
+    return "Please enter a valid calendar date of birth.";
+  }
+  const todayIso = new Date().toISOString().slice(0, 10);
+  if (y < 1900 || dob > todayIso) {
+    return "Date of birth must be between 1900 and today.";
+  }
+  return null;
+}
+
+function toUserProfile(account: StoredAccount): UserProfile {
+  return {
+    id: account.id,
+    name: account.name,
+    email: account.email,
+    ...(account.dob ? { dob: account.dob } : {}),
+    ...(account.gender ? { gender: account.gender } : {}),
+    createdAt: account.createdAt,
+  };
+}
+
 /** Returns null if the password is strong enough, or an error message. */
 export function validatePasswordStrength(password: string): string | null {
   if (password.length < 8)
@@ -246,13 +306,20 @@ export async function registerAccount(params: {
   name: string;
   email: string;
   password: string;
+  dob?: string;
+  gender?: Gender;
 }): Promise<{ ok: true; user: UserProfile } | { ok: false; error: string }> {
   const name = sanitizeName(params.name);
   const email = params.email.trim().toLowerCase();
   const password = params.password;
+  const dob = (params.dob ?? "").trim();
+  const gender = normalizeGender(params.gender);
 
   if (!name) return { ok: false, error: "Please enter your name." };
   if (!isValidEmail(email)) return { ok: false, error: "Please enter a valid email address." };
+
+  const dobErr = validateDob(dob);
+  if (dobErr) return { ok: false, error: dobErr };
 
   const pwError = validatePasswordStrength(password);
   if (pwError) return { ok: false, error: pwError };
@@ -266,6 +333,8 @@ export async function registerAccount(params: {
     id: crypto.randomUUID(),
     name,
     email,
+    ...(dob ? { dob } : {}),
+    ...(gender ? { gender } : {}),
     passwordHash: await hashPassword(password),
     createdAt: new Date().toISOString(),
     failedAttempts: 0,
@@ -273,12 +342,7 @@ export async function registerAccount(params: {
   };
 
   saveAccounts([...accounts, account]);
-  const user: UserProfile = {
-    id: account.id,
-    name: account.name,
-    email: account.email,
-    createdAt: account.createdAt,
-  };
+  const user = toUserProfile(account);
   saveSessionUser(user);
   return { ok: true, user };
 }
@@ -333,13 +397,54 @@ export async function loginAccount(params: {
     : undefined;
   finalizeSuccessfulLogin(email, upgradedHash);
 
-  const user: UserProfile = {
-    id: match.id,
-    name: match.name,
-    email: match.email,
-    createdAt: match.createdAt,
-  };
+  const user = toUserProfile(match);
   saveSessionUser(user);
+  return { ok: true, user };
+}
+
+/** Updates name, DOB, and/or gender for an existing account and refreshes active session. */
+export function updateAccountProfile(params: {
+  email: string;
+  name?: string;
+  dob?: string;
+  gender?: Gender;
+}): { ok: true; user: UserProfile } | { ok: false; error: string } {
+  const email = params.email.trim().toLowerCase();
+  const accounts = loadAccounts();
+  const idx = accounts.findIndex((a) => a.email === email);
+  if (idx === -1) {
+    return { ok: false, error: "Account not found." };
+  }
+
+  const current = accounts[idx];
+  const nextName =
+    params.name !== undefined ? sanitizeName(params.name) : current.name;
+  if (!nextName) {
+    return { ok: false, error: "Please enter your name." };
+  }
+
+  const nextDob =
+    params.dob !== undefined ? params.dob.trim() : current.dob ?? "";
+  const dobErr = validateDob(nextDob);
+  if (dobErr) return { ok: false, error: dobErr };
+
+  const nextGender =
+    params.gender !== undefined ? normalizeGender(params.gender) : current.gender ?? "";
+
+  const updated: StoredAccount = {
+    ...current,
+    name: nextName,
+    dob: nextDob || undefined,
+    gender: nextGender || undefined,
+  };
+  accounts[idx] = updated;
+  saveAccounts(accounts);
+
+  const user = toUserProfile(updated);
+  const active = getSessionUser();
+  if (active && active.email === email) {
+    saveSessionUser(user);
+  }
   return { ok: true, user };
 }
 

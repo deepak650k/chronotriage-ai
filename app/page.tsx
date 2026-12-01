@@ -48,6 +48,9 @@ export default function LandingPage() {
               <Sparkles size={16} aria-hidden="true" />
               Try with sample deadlines
             </button>
+            <Link href="/how-to-use" className="btn-secondary gap-1.5">
+              How to use guide
+            </Link>
           </div>
         </div>
 

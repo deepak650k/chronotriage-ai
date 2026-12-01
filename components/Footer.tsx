@@ -19,6 +19,12 @@ export default function Footer() {
             Built with Next.js, Tailwind, Antigravity, GitHub, Vercel, Zapier, ElevenLabs, Gemini &amp; Botpress
           </span>
           <Link
+            href="/how-to-use"
+            className="text-[var(--primary)] font-medium hover:underline focus-ring rounded px-1 py-0.5"
+          >
+            How to Use
+          </Link>
+          <Link
             href="/about"
             className="text-[var(--primary)] font-medium hover:underline focus-ring rounded px-1 py-0.5"
           >

@@ -48,8 +48,11 @@ export async function POST(req: Request) {
   }
 
   if (data.action === "send") {
-    // Strict limit: max 3 OTP emails per 10 minutes per IP
-    if (isRateLimited(`otp-send:${ip}`, Date.now(), 3, 10 * 60_000)) {
+    // Limit per IP+email (5 / 10m) and overall IP (15 / 10m) so multi-step flows work smoothly
+    if (
+      isRateLimited(`otp-send:${ip}:${email}`, Date.now(), 5, 10 * 60_000) ||
+      isRateLimited(`otp-send-ip:${ip}`, Date.now(), 15, 10 * 60_000)
+    ) {
       return NextResponse.json(
         { error: "Too many verification requests. Please wait a few minutes." },
         { status: 429 }
@@ -121,8 +124,8 @@ export async function POST(req: Request) {
     }
   }
 
-  // Confirm OTP attempt – strict limit: max 5 guesses per 10 minutes per IP
-  if (isRateLimited(`otp-confirm:${ip}`, Date.now(), 5, 10 * 60_000)) {
+  // Confirm OTP attempt – max 10 guesses per 10 minutes per IP + email
+  if (isRateLimited(`otp-confirm:${ip}:${email}`, Date.now(), 10, 10 * 60_000)) {
     return NextResponse.json(
       { error: "Too many incorrect attempts. Request a new code in 10 minutes." },
       { status: 429 }

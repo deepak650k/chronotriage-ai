@@ -36,6 +36,7 @@ import {
   type Gender,
 } from "@/lib/auth";
 import { currentWeekHours, getWeekCapacity, isOpen } from "@/lib/triage";
+import { buildAccountExportJson } from "@/lib/storage";
 import { postVerifyOtp } from "@/lib/verifyClient";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -544,10 +545,55 @@ export default function LoginPage() {
           return;
         }
 
+        // Capture full data backup BEFORE deleting the local account & storage slot
+        const deletedAt = new Date().toISOString();
+        const accountEmail = user.email;
+        const accountName = user.name;
+        const taskCount = state.tasks.length;
+        const backupJson = buildAccountExportJson({
+          user,
+          tasks: state.tasks,
+          settings: state.settings,
+          deletedAt,
+        });
+
         const delRes = await deleteAccount(deletePw);
         if (!delRes.ok) {
           setDeleteErr(delRes.error);
           return;
+        }
+
+        let mailSent = false;
+        try {
+          const mailRes = await fetch("/api/account/deleted", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-chronotriage-client": "1",
+            },
+            body: JSON.stringify({
+              email: accountEmail,
+              verifiedToken: data.verifiedToken,
+              accountName,
+              deletedAt,
+              taskCount,
+              backupJson,
+            }),
+          });
+          mailSent = mailRes.ok;
+        } catch {
+          mailSent = false;
+        }
+
+        // Fallback: save local JSON backup if email delivery is unavailable
+        if (!mailSent) {
+          const blob = new Blob([backupJson], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "chronotriage-account-data.json";
+          a.click();
+          URL.revokeObjectURL(url);
         }
 
         resetDeleteState();
@@ -555,7 +601,11 @@ export default function LoginPage() {
         setName("");
         setEmail("");
         setPassword("");
-        showToast("Your account and profile tasks have been permanently deleted.");
+        showToast(
+          mailSent
+            ? `Account deleted. Confirmation email & data file sent to ${accountEmail}.`
+            : "Account deleted & backup file downloaded."
+        );
       } catch {
         setDeleteErr("Could not verify deletion code. Please try again.");
       } finally {
@@ -1562,8 +1612,12 @@ function OtpStepForm({
           onChange={(e) => onCodeChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
           placeholder="123456"
           className="input text-center tracking-widest font-mono"
+          autoFocus
           required
         />
+        <p className="text-[11px] text-[var(--muted)]">
+          Valid for 10 minutes — check Inbox or Spam from chronotriage.ai@gmail.com.
+        </p>
       </div>
 
       {error && (

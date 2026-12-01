@@ -1,7 +1,15 @@
 // lib/storage.test.ts – Unit tests for resilient localStorage handling (per-user isolation)
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { defaultState, loadState, saveState, resetState, userKey, migrateGuestToUser } from "./storage";
+import {
+  defaultState,
+  loadState,
+  saveState,
+  resetState,
+  userKey,
+  migrateGuestToUser,
+  buildAccountExportJson,
+} from "./storage";
 
 function createMockStorage() {
   const store = new Map<string, string>();
@@ -101,5 +109,48 @@ describe("storage", () => {
     expect(loadState("existing-user").tasks).toHaveLength(0);
     // Guest slot still there (not cleared since migration was skipped)
     expect(loadState().tasks).toHaveLength(1);
+  });
+
+  it("buildAccountExportJson serializes profile, tasks, and omits verifiedEmailToken", () => {
+    const s = defaultState();
+    s.settings.reminderEmail = "aarav@college.edu";
+    s.settings.verifiedReminderEmail = "aarav@college.edu";
+    s.settings.verifiedEmailToken = "secret-hmac-token-should-not-export";
+    s.tasks = [
+      {
+        id: "t1",
+        title: "Physics lab",
+        course: "Physics",
+        dueDate: "2026-12-05",
+        estimatedHours: 3,
+        importance: 8,
+        status: "todo",
+        dependsOn: [],
+        notes: "",
+        userOverride: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+
+    const json = buildAccountExportJson({
+      user: {
+        id: "u1",
+        name: "Aarav",
+        email: "aarav@college.edu",
+        dob: "2006-03-15",
+        gender: "male",
+        createdAt: "2026-11-28T00:00:00.000Z",
+      },
+      tasks: s.tasks,
+      settings: s.settings,
+      deletedAt: "2026-12-01T18:00:00.000Z",
+    });
+
+    const parsed = JSON.parse(json);
+    expect(parsed.account.email).toBe("aarav@college.edu");
+    expect(parsed.account.dob).toBe("2006-03-15");
+    expect(parsed.tasks).toHaveLength(1);
+    expect(parsed.settings.verifiedEmailToken).toBeUndefined();
+    expect(json).not.toContain("secret-hmac-token-should-not-export");
   });
 });

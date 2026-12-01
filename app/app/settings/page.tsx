@@ -24,7 +24,7 @@ import { getDailyStudyHours, getWeekCapacity, weekKeyFromDate, weekKeyOf } from 
 import { postVerifyOtp } from "@/lib/verifyClient";
 
 export default function SettingsPage() {
-  const { state, updateSettings, loadDemo, reset, isLoaded, today } = useApp();
+  const { state, updateSettings, loadDemo, reset, isLoaded, today, user } = useApp();
   const { showToast } = useToast();
   const [formKey, setFormKey] = useState(0);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -50,8 +50,8 @@ export default function SettingsPage() {
       </div>
 
       <SettingsFields
-        key={formKey}
-        initialSettings={state.settings}
+        key={`${user?.id ?? "guest"}-${formKey}`}
+        settings={state.settings}
         updateSettings={updateSettings}
         today={today}
       />
@@ -270,8 +270,10 @@ function EmailVerifyWidget({
         showToast(msg);
         return;
       }
+      const normalized = email.trim().toLowerCase();
       updateSettings({
-        verifiedReminderEmail: email.trim().toLowerCase(),
+        reminderEmail: normalized,
+        verifiedReminderEmail: normalized,
         verifiedEmailToken: data.verifiedToken,
       });
       setOtpState({ phase: "verified" });
@@ -287,11 +289,17 @@ function EmailVerifyWidget({
   const reset = () => {
     setOtpState({ phase: "idle" });
     setCode("");
+    setCodeError(null);
     if (countdownRef.current) clearInterval(countdownRef.current);
   };
 
   // ── Verified badge ────────────────────────────────────────────────────────
-  if (verifiedForThisEmail && otpState.phase !== "code" && otpState.phase !== "confirming") {
+  if (
+    (verifiedForThisEmail || otpState.phase === "verified") &&
+    otpState.phase !== "code" &&
+    otpState.phase !== "confirming" &&
+    otpState.phase !== "sending"
+  ) {
     return (
       <div className="flex items-center gap-3 mt-2 flex-wrap">
         <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-600 dark:text-emerald-400">
@@ -299,6 +307,7 @@ function EmailVerifyWidget({
           Email verified
         </span>
         <button
+          type="button"
           onClick={sendCode}
           className="text-xs text-[var(--muted)] underline underline-offset-2 hover:text-[var(--text)] transition-colors"
           aria-label="Re-verify email"
@@ -353,7 +362,15 @@ function EmailVerifyWidget({
   const isExpired = countdown <= 0;
 
   return (
-    <div className="mt-2 space-y-2">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (code.length === 6 && otpState.phase !== "confirming" && !isExpired) {
+          void confirmCode();
+        }
+      }}
+      className="mt-2 space-y-2"
+    >
       <p className="text-xs text-[var(--muted)]">
         Enter the 6-digit code sent to <strong>{email}</strong>.{" "}
         {!isExpired && (
@@ -375,10 +392,11 @@ function EmailVerifyWidget({
           aria-label="6-digit verification code"
           className="input w-32 text-center tracking-widest font-mono"
           autoComplete="one-time-code"
+          autoFocus
           disabled={otpState.phase === "confirming" || isExpired}
         />
         <button
-          onClick={confirmCode}
+          type="submit"
           disabled={code.length !== 6 || otpState.phase === "confirming" || isExpired}
           className="btn-primary text-sm gap-1.5"
           aria-label="Confirm verification code"
@@ -387,11 +405,19 @@ function EmailVerifyWidget({
           {otpState.phase === "confirming" ? "Verifying…" : "Confirm"}
         </button>
         {isExpired ? (
-          <button onClick={sendCode} className="text-xs underline underline-offset-2 text-[var(--primary)] hover:opacity-80">
+          <button
+            type="button"
+            onClick={sendCode}
+            className="text-xs underline underline-offset-2 text-[var(--primary)] hover:opacity-80"
+          >
             Request new code
           </button>
         ) : (
-          <button onClick={reset} className="text-xs underline underline-offset-2 text-[var(--muted)] hover:text-[var(--text)]">
+          <button
+            type="button"
+            onClick={reset}
+            className="text-xs underline underline-offset-2 text-[var(--muted)] hover:text-[var(--text)]"
+          >
             Cancel
           </button>
         )}
@@ -402,15 +428,16 @@ function EmailVerifyWidget({
           {codeError}
         </p>
       )}
-      {!isExpired && (
+      {!isExpired && otpState.phase !== "confirming" && (
         <button
+          type="button"
           onClick={sendCode}
           className="text-xs text-[var(--muted)] underline underline-offset-2 hover:text-[var(--text)] transition-colors"
         >
           Resend code
         </button>
       )}
-    </div>
+    </form>
   );
 }
 
@@ -743,31 +770,28 @@ function WeekOverridesSection({
 }
 
 function SettingsFields({
-  initialSettings,
+  settings,
   updateSettings,
   today,
 }: {
-  initialSettings: Settings;
+  settings: Settings;
   updateSettings: (s: Partial<Settings>) => void;
   today: Date;
 }) {
   const [weeklyCap, setWeeklyCap] = useState(
-    String(initialSettings.weeklyCapacityHours)
+    String(settings.weeklyCapacityHours)
   );
   const [dailyHours, setDailyHours] = useState(
-    String(initialSettings.dailyStudyHours)
+    String(settings.dailyStudyHours)
   );
-  const [email, setEmail] = useState(initialSettings.reminderEmail);
-  const [settings, setSettings] = useState(initialSettings);
+  const [email, setEmail] = useState(settings.reminderEmail);
   const [errors, setErrors] = useState<{
     weeklyCap?: string;
     dailyHours?: string;
     email?: string;
   }>({});
 
-  // Mirror settings changes from parent into local state so child widgets see fresh values
   const handleUpdateSettings = (patch: Partial<Settings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
     updateSettings(patch);
   };
 
@@ -924,9 +948,10 @@ function SettingsFields({
           </p>
         )}
 
-        {/* OTP verification widget — only shown when email is valid */}
+        {/* OTP verification widget — keyed by email so editing email resets any stale challenge */}
         {emailValid && !errors.email && (
           <EmailVerifyWidget
+            key={emailTrimmed.toLowerCase()}
             email={emailTrimmed}
             settings={settings}
             updateSettings={handleUpdateSettings}

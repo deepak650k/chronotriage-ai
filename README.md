@@ -30,6 +30,7 @@ Triage labels are computed deterministically in [`lib/triage.ts`](lib/triage.ts)
 | --- | --- | --- |
 | `ZAPIER_WEBHOOK_URL` | Server | Catch Hook URL for Gmail daily reminders (`/api/reminders`) |
 | `ZAPIER_VERIFY_WEBHOOK_URL` | Server | Dedicated Catch Hook URL for 6-digit OTP verification emails (`/api/reminders/verify`) |
+| `ZAPIER_DELETE_WEBHOOK_URL` | Server | Dedicated Catch Hook URL for account-deletion confirmation emails with data attachment (`/api/account/deleted`) |
 | `EMAIL_VERIFY_SECRET` | Server | Cryptographic secret (HMAC-SHA256) used to sign OTP challenges & verified-email tokens |
 | `ALLOWED_REMINDER_EMAILS` | Server | Optional comma-separated allowlist restricting reminder recipients |
 | `NEXT_PUBLIC_BOTPRESS_INJECT_URL` | Public | Optional Botpress Webchat HTTPS script URL |

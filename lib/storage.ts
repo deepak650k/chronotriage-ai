@@ -3,7 +3,8 @@
 // Unauthenticated / guest data stays at the legacy "chronotriage:v1" key.
 // All public functions accept an optional userId so the caller decides the slot.
 
-import type { AppState, Settings } from "./types";
+import type { AppState, Settings, Task } from "./types";
+import type { UserProfile } from "./auth";
 
 /** The guest / anonymous data key (unchanged for backward compatibility). */
 const GUEST_KEY = "chronotriage:v1";
@@ -100,4 +101,39 @@ export function migrateGuestToUser(userId: string): void {
   } catch {
     // Migration is best-effort; never block registration on errors.
   }
+}
+
+/**
+ * Serializes a student's complete non-secret profile, settings, and tasks
+ * for email attachment / downloadable backup upon account deletion.
+ */
+export function buildAccountExportJson(params: {
+  user: UserProfile;
+  tasks: Task[];
+  settings: Settings;
+  deletedAt?: string;
+}): string {
+  const { verifiedEmailToken: _token, verifiedReminderEmail: _vEmail, ...safeSettings } =
+    params.settings;
+  void _token;
+  void _vEmail;
+
+  return JSON.stringify(
+    {
+      app: "ChronoTriage AI",
+      exportedAt: params.deletedAt ?? new Date().toISOString(),
+      account: {
+        id: params.user.id,
+        name: params.user.name,
+        email: params.user.email,
+        ...(params.user.dob ? { dob: params.user.dob } : {}),
+        ...(params.user.gender ? { gender: params.user.gender } : {}),
+        createdAt: params.user.createdAt,
+      },
+      settings: safeSettings,
+      tasks: params.tasks,
+    },
+    null,
+    2
+  );
 }

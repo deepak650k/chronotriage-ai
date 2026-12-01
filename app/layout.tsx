@@ -5,7 +5,6 @@ import "./globals.css";
 import { AppProvider } from "@/lib/context";
 import { ToastProvider } from "@/components/Toast";
 import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import ChronoBot from "@/components/ChronoBot";
 import { Suspense } from "react";
 
@@ -91,7 +90,6 @@ export default function RootLayout({
               <Navbar />
             </Suspense>
             <main className="flex-1">{children}</main>
-            <Footer />
             {!(botpressInject && botpressConfig) ? <ChronoBot /> : null}
           </ToastProvider>
         </AppProvider>

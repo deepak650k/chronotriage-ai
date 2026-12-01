@@ -120,7 +120,7 @@ interface AppContextValue {
     email: string,
     password: string,
     useForReminders?: boolean,
-    profile?: { dob?: string; gender?: Gender }
+    profile?: { dob?: string; gender?: Gender; verifiedEmailToken?: string }
   ) => Promise<{ ok: true; user: UserProfile } | { ok: false; error: string }>;
   updateProfile: (patch: {
     name?: string;
@@ -238,7 +238,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       email: string,
       password: string,
       useForReminders = true,
-      profile?: { dob?: string; gender?: Gender }
+      profile?: { dob?: string; gender?: Gender; verifiedEmailToken?: string }
     ) => {
       const res = await registerAccount({
         name,
@@ -253,8 +253,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Now load from the (possibly migrated) user slot
       const userState = loadState(res.user.id);
       dispatch({ type: "HYDRATE", state: userState, user: res.user });
-      if (useForReminders) {
-        dispatch({ type: "UPDATE_SETTINGS", settings: { reminderEmail: res.user.email } });
+      if (useForReminders || profile?.verifiedEmailToken) {
+        dispatch({
+          type: "UPDATE_SETTINGS",
+          settings: {
+            ...(useForReminders ? { reminderEmail: res.user.email } : {}),
+            ...(profile?.verifiedEmailToken
+              ? {
+                  verifiedReminderEmail: res.user.email,
+                  verifiedEmailToken: profile.verifiedEmailToken,
+                }
+              : {}),
+          },
+        });
       }
       return res;
     },

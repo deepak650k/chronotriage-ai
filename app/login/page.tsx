@@ -117,7 +117,9 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // OTP reset state (used when mode === "reset")
+  // OTP verification state (signup + password reset)
+  const [signupChallenge, setSignupChallenge] = useState<string | null>(null);
+  const [signupOtp, setSignupOtp] = useState("");
   const [resetChallenge, setResetChallenge] = useState<string | null>(null);
   const [resetVerified, setResetVerified] = useState(false);
   const [otpCode, setOtpCode] = useState("");
@@ -143,6 +145,8 @@ export default function LoginPage() {
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setError(null);
+    setSignupChallenge(null);
+    setSignupOtp("");
     setResetChallenge(null);
     setResetVerified(false);
     setOtpCode("");
@@ -150,52 +154,135 @@ export default function LoginPage() {
     setConfirmNewPassword("");
   };
 
+  const sendSignupOtp = async () => {
+    setError(null);
+    const normalized = email.trim().toLowerCase();
+    if (!name.trim()) {
+      setError("Please enter your name.");
+      return;
+    }
+    if (!isValidEmail(normalized)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (hasAccount(normalized)) {
+      setError("An account with this email already exists. Try signing in.");
+      return;
+    }
+    const dobErr = validateDob(dob);
+    if (dobErr) {
+      setError(dobErr);
+      return;
+    }
+    const pwErr = validatePasswordStrength(password);
+    if (pwErr) {
+      setError(pwErr);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { res, data } = await postVerifyOtp<{
+        challengeToken?: string;
+        error?: string;
+      }>({ action: "send", email: normalized });
+
+      if (!res.ok || !data.challengeToken) {
+        setError(data.error ?? "Could not send verification code. Please try again.");
+        return;
+      }
+
+      setSignupChallenge(data.challengeToken);
+      setSignupOtp("");
+      showToast(`Verification code sent to ${normalized}.`);
+    } catch {
+      setError("Could not reach verification server. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (mode === "signup" && !name.trim()) {
-      setError("Please enter your name.");
+    if (mode === "signup") {
+      await sendSignupOtp();
       return;
     }
+
     if (!isValidEmail(email)) {
       setError("Please enter a valid email address.");
       return;
     }
-    if (mode === "signup") {
-      const dobErr = validateDob(dob);
-      if (dobErr) {
-        setError(dobErr);
-        return;
-      }
-      const pwErr = validatePasswordStrength(password);
-      if (pwErr) {
-        setError(pwErr);
-        return;
-      }
-    } else if (mode === "signin" && !password) {
+    if (!password) {
       setError("Please enter your password.");
       return;
     }
 
     setSubmitting(true);
     try {
-      const res =
-        mode === "signup"
-          ? await register(name, email, password, useForReminders, { dob, gender })
-          : await login(email, password, useForReminders);
-
+      const res = await login(email, password, useForReminders);
       if (!res.ok) {
         setError(res.error);
+        return;
+      }
+      showToast(
+        useForReminders
+          ? `Welcome back, ${res.user.name}! Reminder email set to ${res.user.email}.`
+          : `Welcome back, ${res.user.name}!`
+      );
+      router.push("/app");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifySignupOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!signupChallenge) return;
+    if (!/^\d{6}$/.test(signupOtp.trim())) {
+      setError("Please enter the 6-digit code sent to your email.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const normalized = email.trim().toLowerCase();
+      const { res, data } = await postVerifyOtp<{
+        verifiedToken?: string;
+        error?: string;
+      }>({
+        action: "confirm",
+        email: normalized,
+        code: signupOtp.trim(),
+        challengeToken: signupChallenge,
+      });
+
+      if (!res.ok || !data.verifiedToken) {
+        setError(data.error ?? "Incorrect verification code. Please try again.");
+        return;
+      }
+
+      const regRes = await register(name, normalized, password, useForReminders, {
+        dob,
+        gender,
+        verifiedEmailToken: data.verifiedToken,
+      });
+      if (!regRes.ok) {
+        setError(regRes.error);
         return;
       }
 
       showToast(
         useForReminders
-          ? `Welcome, ${res.user.name}! Reminder email set to ${res.user.email}.`
-          : `Welcome back, ${res.user.name}!`
+          ? `Account verified! Welcome, ${regRes.user.name}. Reminders enabled for ${regRes.user.email}.`
+          : `Account verified! Welcome, ${regRes.user.name}.`
       );
       router.push("/app");
+    } catch {
+      setError("Could not verify your account. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -747,20 +834,44 @@ export default function LoginPage() {
           {mode === "signin"
             ? "Welcome back"
             : mode === "signup"
-            ? "Create your study profile"
+            ? signupChallenge
+              ? "Verify your email"
+              : "Create your study profile"
             : "Reset your password"}
         </h1>
         <p className="text-sm text-[var(--muted)]">
           {mode === "signin"
             ? "Sign in to personalise your planner and connect your email for daily Zapier reminders."
             : mode === "signup"
-            ? "Takes 10 seconds — save your email for one-click daily Zapier plan reminders."
+            ? signupChallenge
+              ? "Enter the 6-digit OTP sent to your email to verify and finish creating your account."
+              : "Step 1: Enter your details — we'll verify your email with a quick 6-digit OTP."
             : "Verify ownership with a 6-digit email code, then choose a strong new password."}
         </p>
       </div>
 
       <div className="card p-6 sm:p-7 space-y-5">
-        {mode !== "reset" ? (
+        {mode === "signup" && signupChallenge ? (
+          <OtpStepForm
+            stepLabel="Step 2 of 2 · Verify email to finish account"
+            email={email.trim().toLowerCase()}
+            inputId="signup-otp"
+            code={signupOtp}
+            onCodeChange={setSignupOtp}
+            error={error}
+            submitting={submitting}
+            submitLabel="Verify & create account"
+            submittingLabel="Verifying & creating account…"
+            backLabel="Edit details"
+            onSubmit={handleVerifySignupOtp}
+            onResend={sendSignupOtp}
+            onBack={() => {
+              setSignupChallenge(null);
+              setSignupOtp("");
+              setError(null);
+            }}
+          />
+        ) : mode !== "reset" ? (
           <>
             {/* Mode switcher */}
             <div
@@ -966,10 +1077,12 @@ export default function LoginPage() {
                 className="btn-primary w-full gap-2"
               >
                 {submitting
-                  ? "Please wait…"
+                  ? mode === "signup"
+                    ? "Sending code…"
+                    : "Please wait…"
                   : mode === "signin"
                   ? "Sign in"
-                  : "Create account"}
+                  : "Verify email & create account"}
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </form>
@@ -1034,73 +1147,21 @@ export default function LoginPage() {
             </button>
           </form>
         ) : !resetVerified ? (
-          <form onSubmit={handleVerifyResetOtp} noValidate className="space-y-4">
-            <div className="space-y-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-                Step 2 of 3 · Verify OTP
-              </p>
-              <p className="text-xs text-[var(--muted)]">
-                Enter the 6-digit verification code sent to{" "}
-                <strong className="text-[var(--text)]">{email}</strong>.
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="reset-otp" className="label">
-                6-digit verification code
-              </label>
-              <input
-                id="reset-otp"
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                autoComplete="one-time-code"
-                value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="123456"
-                className="input text-center tracking-widest font-mono"
-                required
-              />
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
-              >
-                <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-                <span>{error}</span>
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting || otpCode.length !== 6}
-              className="btn-primary w-full gap-2"
-            >
-              <ShieldCheck size={16} aria-hidden="true" />
-              {submitting ? "Verifying code…" : "Verify code"}
-            </button>
-
-            <div className="flex items-center justify-between text-xs pt-1">
-              <button
-                type="button"
-                onClick={() => handleSendResetCode()}
-                disabled={submitting}
-                className="text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
-              >
-                Resend code
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode("signin")}
-                className="text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded px-1 py-0.5"
-              >
-                Back to sign in
-              </button>
-            </div>
-          </form>
+          <OtpStepForm
+            stepLabel="Step 2 of 3 · Verify OTP"
+            email={email}
+            inputId="reset-otp"
+            code={otpCode}
+            onCodeChange={setOtpCode}
+            error={error}
+            submitting={submitting}
+            submitLabel="Verify code"
+            submittingLabel="Verifying code…"
+            backLabel="Back to sign in"
+            onSubmit={handleVerifyResetOtp}
+            onResend={() => handleSendResetCode()}
+            onBack={() => switchMode("signin")}
+          />
         ) : (
           <form onSubmit={handleSaveNewPassword} noValidate className="space-y-4">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
@@ -1215,5 +1276,105 @@ export default function LoginPage() {
         Your data is stored privately on this device only (PBKDF2-SHA256 · per-user isolation · 8h session expiry · 5-attempt lockout). No passwords or tasks ever leave your browser.
       </p>
     </div>
+  );
+}
+
+function OtpStepForm({
+  stepLabel,
+  email,
+  inputId,
+  code,
+  onCodeChange,
+  error,
+  submitting,
+  submitLabel,
+  submittingLabel,
+  backLabel,
+  onSubmit,
+  onResend,
+  onBack,
+}: {
+  stepLabel: string;
+  email: string;
+  inputId: string;
+  code: string;
+  onCodeChange: (v: string) => void;
+  error: string | null;
+  submitting: boolean;
+  submitLabel: string;
+  submittingLabel: string;
+  backLabel: string;
+  onSubmit: (e: React.FormEvent) => void;
+  onResend: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <div className="space-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+          {stepLabel}
+        </p>
+        <p className="text-xs text-[var(--muted)]">
+          Enter the 6-digit verification code sent to{" "}
+          <strong className="text-[var(--text)]">{email}</strong>.
+        </p>
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor={inputId} className="label">
+          6-digit verification code
+        </label>
+        <input
+          id={inputId}
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          autoComplete="one-time-code"
+          value={code}
+          onChange={(e) => onCodeChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          placeholder="123456"
+          className="input text-center tracking-widest font-mono"
+          required
+        />
+      </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+        >
+          <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={submitting || code.length !== 6}
+        className="btn-primary w-full gap-2"
+      >
+        <ShieldCheck size={16} aria-hidden="true" />
+        {submitting ? submittingLabel : submitLabel}
+      </button>
+
+      <div className="flex items-center justify-between text-xs pt-1">
+        <button
+          type="button"
+          onClick={onResend}
+          disabled={submitting}
+          className="text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
+        >
+          Resend code
+        </button>
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded px-1 py-0.5"
+        >
+          {backLabel}
+        </button>
+      </div>
+    </form>
   );
 }

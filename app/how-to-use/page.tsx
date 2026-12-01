@@ -27,7 +27,7 @@ const STEPS = [
     summary:
       "Sign up in 10 seconds to keep your deadlines in an isolated browser workspace, or jump straight in as a guest.",
     bullets: [
-      "Enter your first name, optional Date of Birth & Gender, email, and a strong password (8+ chars with uppercase, lowercase, number, and symbol).",
+      "Enter your first name, optional Date of Birth & Gender, email, and a strong password (8+ chars with uppercase, lowercase, number, and symbol), then verify your 6-digit email OTP.",
       "Each account has its own private storage slot — multiple students using the same browser cannot see each other's tasks.",
       "Forgot your password? Click 'Forgot password?' on Sign In, verify the 6-digit email OTP, and set a new password.",
     ],

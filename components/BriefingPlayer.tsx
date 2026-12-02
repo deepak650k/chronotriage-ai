@@ -1,29 +1,76 @@
-// components/BriefingPlayer.tsx – Spoken daily briefing player with ElevenLabs cache + free browser speech fallback
+// components/BriefingPlayer.tsx – Spoken daily briefing player (synchronous free browser voice + optional ElevenLabs audio)
 
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { Volume2, Square, Loader2 } from "lucide-react";
+import { Volume2, Square, Pause, Play, Loader2 } from "lucide-react";
 import type { Settings, Task, TriageResult } from "@/lib/types";
 import { currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import { buildBriefingScript, type BriefingPayload } from "@/lib/briefingScript";
+import { greeting } from "@/lib/utils";
+import {
+  isSpeechOutputSupported,
+  pauseSpeechOutput,
+  resumeSpeechOutput,
+  speakText,
+  stopSpeechOutput,
+} from "@/lib/speech";
 
 interface Props {
   settings: Settings;
   tasks: Task[];
   results: Map<string, TriageResult>;
   today?: Date;
+  firstName?: string;
 }
 
-export default function BriefingPlayer({ settings, tasks, results, today }: Props) {
+const SPEED_OPTIONS = [0.9, 1, 1.15, 1.3] as const;
+
+export default function BriefingPlayer({
+  settings,
+  tasks,
+  results,
+  today,
+  firstName,
+}: Props) {
+  const [provider, setProvider] = useState<"browser" | "elevenlabs">("browser");
   const [loading, setLoading] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [speed, setSpeed] = useState<number>(1);
   const [voiceMode, setVoiceMode] = useState<"audio" | "browser" | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
 
   const cacheRef = useRef<{ key: string; url: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/briefing", { method: "GET" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { provider?: string } | null) => {
+        if (active && data?.provider === "elevenlabs") {
+          setProvider("elevenlabs");
+        }
+      })
+      .catch(() => {
+        // stay cleanly on free browser voice
+      });
+
+    // Warm voice list early on Chromium/Safari
+    if (isSpeechOutputSupported()) {
+      window.speechSynthesis.getVoices?.();
+    }
+
+    return () => {
+      active = false;
+      if (cacheRef.current?.url) {
+        URL.revokeObjectURL(cacheRef.current.url);
+      }
+      stopSpeechOutput();
+    };
+  }, []);
 
   const payload: BriefingPayload = useMemo(() => {
     const mustDoTitles = tasks
@@ -42,50 +89,44 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
       mustDoTitles,
       loadRatio,
       skipTitle: skipTask?.title,
+      firstName,
+      greetingWord: greeting(refDate),
     };
-  }, [tasks, results, settings, today]);
+  }, [tasks, results, settings, today, firstName]);
 
   const stateKey = useMemo(() => JSON.stringify(payload), [payload]);
   const transcript = useMemo(() => buildBriefingScript(payload), [payload]);
 
-  useEffect(() => {
-    return () => {
-      if (cacheRef.current?.url) {
-        URL.revokeObjectURL(cacheRef.current.url);
-      }
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
   const stopSpeaking = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopSpeechOutput();
     setSpeaking(false);
+    setPaused(false);
   };
 
-  const speakWithBrowser = (): boolean => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      return false;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(transcript);
-      utterance.rate = 1;
-      utterance.pitch = 1;
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => setSpeaking(false);
-      setVoiceMode("browser");
-      setSpeaking(true);
-      window.speechSynthesis.speak(utterance);
-      return true;
-    } catch {
+  const startBrowserSpeech = (rate = speed): boolean => {
+    setVoiceMode("browser");
+    setPaused(false);
+    setSpeaking(true);
+    const started = speakText(transcript, {
+      rate,
+      onStart: () => {
+        setSpeaking(true);
+        setPaused(false);
+      },
+      onEnd: () => {
+        setSpeaking(false);
+        setPaused(false);
+      },
+      onError: () => {
+        setSpeaking(false);
+        setPaused(false);
+      },
+    });
+    if (!started) {
       setSpeaking(false);
-      return false;
+      setStatusMsg("Voice playback isn't supported in this browser — read your briefing below.");
     }
+    return started;
   };
 
   const handlePlay = async () => {
@@ -97,7 +138,12 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
     setShowTranscript(true);
     setStatusMsg(null);
 
-    // Return cached audio for identical task state without extra API requests
+    // Run free browser speech SYNCHRONOUSLY inside click so Safari preserves user activation
+    if (provider === "browser") {
+      startBrowserSpeech(speed);
+      return;
+    }
+
     if (cacheRef.current && cacheRef.current.key === stateKey) {
       setVoiceMode("audio");
       setAudioUrl(cacheRef.current.url);
@@ -113,9 +159,7 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
       });
 
       if (!res.ok) {
-        if (!speakWithBrowser()) {
-          setStatusMsg("Voice playback isn't supported in this browser — read your briefing below.");
-        }
+        startBrowserSpeech(speed);
         return;
       }
 
@@ -128,17 +172,32 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
       setVoiceMode("audio");
       setAudioUrl(url);
     } catch {
-      if (!speakWithBrowser()) {
-        setStatusMsg("Voice playback isn't supported in this browser — read your briefing below.");
-      }
+      startBrowserSpeech(speed);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const togglePause = () => {
+    if (!speaking) return;
+    if (paused) {
+      if (resumeSpeechOutput()) setPaused(false);
+    } else if (pauseSpeechOutput()) {
+      setPaused(true);
+    }
+  };
+
+  const changeSpeed = (nextSpeed: number) => {
+    setSpeed(nextSpeed);
+    if (speaking && voiceMode === "browser") {
+      startBrowserSpeech(nextSpeed);
     }
   };
 
   return (
     <div className="space-y-2">
       <button
+        type="button"
         onClick={handlePlay}
         disabled={!settings.voiceEnabled || loading}
         className="btn-secondary gap-2 text-sm min-w-[190px]"
@@ -160,10 +219,44 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
 
       {showTranscript && (
         <div className="card p-3 space-y-2 max-w-xl">
-          {voiceMode === "browser" && (
-            <p className="text-[11px] font-medium text-[var(--primary)]">
-              {speaking ? "Speaking using free browser voice…" : "Played using free browser voice"}
-            </p>
+          {voiceMode === "browser" && !statusMsg && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-medium text-[var(--primary)]">
+                {speaking
+                  ? paused
+                    ? "Paused (browser voice)"
+                    : "Speaking using free browser voice…"
+                  : "Finished · click Play to hear again"}
+              </p>
+              <div className="flex items-center gap-1.5">
+                {speaking && (
+                  <button
+                    type="button"
+                    onClick={togglePause}
+                    className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--bg)] text-[var(--text)]"
+                  >
+                    {paused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
+                    {paused ? "Resume" : "Pause"}
+                  </button>
+                )}
+                <div className="inline-flex items-center gap-0.5 border border-[var(--border)] rounded px-1 py-0.5">
+                  {SPEED_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => changeSpeed(opt)}
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                        speed === opt
+                          ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                          : "text-[var(--muted)] hover:text-[var(--text)]"
+                      }`}
+                    >
+                      {opt}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           )}
           {statusMsg && (
             <p className="text-xs font-medium text-[var(--later)]" role="status">

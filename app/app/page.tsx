@@ -149,6 +149,7 @@ export default function DashboardPage() {
               tasks={state.tasks}
               results={triageResults}
               today={today}
+              firstName={user?.name.split(" ")[0]}
             />
           )}
         </div>

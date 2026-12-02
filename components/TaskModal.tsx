@@ -13,12 +13,15 @@ import {
   Clock,
   Leaf,
   Plus,
+  Mic,
+  MicOff,
 } from "lucide-react";
 import { addDays, format } from "date-fns";
 import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import { sanitizeTitle, sanitizeNotes, sanitizeText } from "@/lib/sanitize";
+import { isSpeechInputSupported, startVoiceRecognition } from "@/lib/speech";
 import { triage } from "@/lib/triage";
 import { cn, importanceLabel, COURSE_TAGS } from "@/lib/utils";
 import ConfirmDialog from "./ConfirmDialog";
@@ -148,6 +151,39 @@ function TaskModalInner({
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstFocusRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const stopRecRef = useRef<(() => void) | null>(null);
+  const [listeningTitle, setListeningTitle] = useState(false);
+
+  const toggleTitleVoice = () => {
+    if (listeningTitle) {
+      stopRecRef.current?.();
+      stopRecRef.current = null;
+      setListeningTitle(false);
+      return;
+    }
+    const stop = startVoiceRecognition({
+      onTranscript: (spoken) => {
+        setForm((prev) => ({
+          ...prev,
+          title: spoken.slice(0, 80),
+        }));
+      },
+      onError: (msg) => {
+        showToast(msg);
+        setListeningTitle(false);
+      },
+      onEnd: () => {
+        setListeningTitle(false);
+        stopRecRef.current = null;
+      },
+    });
+    if (!stop) {
+      showToast("Voice input isn't supported in this browser.");
+      return;
+    }
+    stopRecRef.current = stop;
+    setListeningTitle(true);
+  };
 
   const [form, setForm] = useState<FormData>(() =>
     buildInitialForm(task, defaultDate)
@@ -195,6 +231,7 @@ function TaskModalInner({
     const t = setTimeout(() => firstFocusRef.current?.focus(), 50);
     return () => {
       clearTimeout(t);
+      stopRecRef.current?.();
       openerRef.current?.focus();
     };
   }, []);
@@ -384,22 +421,44 @@ function TaskModalInner({
               label="What needs doing? *"
               error={touched.has("title") ? errors.title : undefined}
             >
-              <input
-                ref={firstFocusRef}
-                id="title"
-                type="text"
-                maxLength={80}
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                onBlur={() => handleBlur("title")}
-                className={cn(
-                  "input",
-                  touched.has("title") && errors.title && "border-[var(--must)]"
+              <div className="flex items-center gap-2">
+                <input
+                  ref={firstFocusRef}
+                  id="title"
+                  type="text"
+                  maxLength={80}
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  onBlur={() => handleBlur("title")}
+                  className={cn(
+                    "input flex-1",
+                    touched.has("title") && errors.title && "border-[var(--must)]"
+                  )}
+                  aria-invalid={Boolean(touched.has("title") && errors.title)}
+                  aria-describedby={touched.has("title") && errors.title ? "title-error" : undefined}
+                  placeholder={listeningTitle ? "Listening… speak your task title" : "e.g. Physics lab report, Mathematics assignment 4"}
+                />
+                {isSpeechInputSupported() && (
+                  <button
+                    type="button"
+                    onClick={toggleTitleVoice}
+                    aria-label={listeningTitle ? "Stop voice dictation" : "Dictate task title"}
+                    title={listeningTitle ? "Stop listening" : "Speak task title"}
+                    className={cn(
+                      "min-h-[44px] px-3 rounded-lg border shrink-0 focus-ring flex items-center justify-center",
+                      listeningTitle
+                        ? "border-[var(--must)] bg-[var(--must-bg)] text-[var(--must)]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]"
+                    )}
+                  >
+                    {listeningTitle ? (
+                      <MicOff size={17} aria-hidden="true" />
+                    ) : (
+                      <Mic size={17} aria-hidden="true" />
+                    )}
+                  </button>
                 )}
-                aria-invalid={Boolean(touched.has("title") && errors.title)}
-                aria-describedby={touched.has("title") && errors.title ? "title-error" : undefined}
-                placeholder="e.g. Physics lab report, Mathematics assignment 4"
-              />
+              </div>
             </Field>
 
             {/* Due date + Estimated hours side-by-side */}

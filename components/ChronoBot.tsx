@@ -3,10 +3,28 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { MessageCircle, X, Send, Sparkles, RotateCcw } from "lucide-react";
+import {
+  MessageCircle,
+  X,
+  Send,
+  Sparkles,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Square,
+  Mic,
+  MicOff,
+} from "lucide-react";
 import { useApp } from "@/lib/context";
 import { isOpen, currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import type { Category } from "@/lib/types";
+import {
+  isSpeechInputSupported,
+  isSpeechOutputSupported,
+  speakText,
+  startVoiceRecognition,
+  stopSpeechOutput,
+} from "@/lib/speech";
 
 interface ChatMessage {
   id: string;
@@ -33,12 +51,22 @@ export default function ChronoBot() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_GREETING]);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const stopRecRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      stopSpeechOutput();
+      stopRecRef.current?.();
+      stopRecRef.current = null;
+      return;
+    }
     const t = setTimeout(() => inputRef.current?.focus(), 40);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
@@ -49,6 +77,13 @@ export default function ChronoBot() {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeechOutput();
+      stopRecRef.current?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (open && scrollRef.current) {
@@ -130,10 +165,19 @@ export default function ChronoBot() {
         data.reply ??
         data.error ??
         "Sorry, I had trouble answering that. Try asking about your Must Do tasks, scoring, or any page on the website.";
+      const replyId = crypto.randomUUID();
       setMessages((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), role: "assistant", text: replyText },
+        { id: replyId, role: "assistant", text: replyText },
       ]);
+      if (autoSpeak) {
+        setSpeakingMsgId(replyId);
+        const ok = speakText(replyText, {
+          onEnd: () => setSpeakingMsgId((cur) => (cur === replyId ? null : cur)),
+          onError: () => setSpeakingMsgId((cur) => (cur === replyId ? null : cur)),
+        });
+        if (!ok) setSpeakingMsgId(null);
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -147,6 +191,53 @@ export default function ChronoBot() {
       setSending(false);
     }
   };
+
+  const toggleSpeakMessage = (msg: ChatMessage) => {
+    if (speakingMsgId === msg.id) {
+      stopSpeechOutput();
+      setSpeakingMsgId(null);
+      return;
+    }
+    setSpeakingMsgId(msg.id);
+    const ok = speakText(msg.text, {
+      onEnd: () => setSpeakingMsgId((cur) => (cur === msg.id ? null : cur)),
+      onError: () => setSpeakingMsgId((cur) => (cur === msg.id ? null : cur)),
+    });
+    if (!ok) setSpeakingMsgId(null);
+  };
+
+  const toggleMic = () => {
+    setVoiceError(null);
+    if (listening) {
+      stopRecRef.current?.();
+      stopRecRef.current = null;
+      setListening(false);
+      return;
+    }
+    const stop = startVoiceRecognition({
+      onTranscript: (transcript) => {
+        setInput(transcript);
+        void sendMessage(transcript);
+      },
+      onError: (msg) => {
+        setVoiceError(msg);
+        setListening(false);
+      },
+      onEnd: () => {
+        setListening(false);
+        stopRecRef.current = null;
+      },
+    });
+    if (!stop) {
+      setVoiceError("Voice input isn't supported in this browser.");
+      return;
+    }
+    stopRecRef.current = stop;
+    setListening(true);
+  };
+
+  const speechOutSupported = open && isSpeechOutputSupported();
+  const speechInSupported = open && isSpeechInputSupported();
 
   return (
     <>
@@ -187,10 +278,41 @@ export default function ChronoBot() {
               </div>
             </div>
             <div className="flex items-center gap-1">
+              {speechOutSupported && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !autoSpeak;
+                    setAutoSpeak(next);
+                    if (!next) {
+                      stopSpeechOutput();
+                      setSpeakingMsgId(null);
+                    }
+                  }}
+                  aria-label={autoSpeak ? "Turn off auto-speak replies" : "Read replies aloud automatically"}
+                  title={autoSpeak ? "Voice replies ON" : "Read replies aloud"}
+                  aria-pressed={autoSpeak}
+                  className={`focus-ring rounded-lg min-w-[36px] min-h-[36px] flex items-center justify-center ${
+                    autoSpeak
+                      ? "text-[var(--primary)] bg-[var(--primary)]/12"
+                      : "text-[var(--muted)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {autoSpeak ? (
+                    <Volume2 size={16} aria-hidden="true" />
+                  ) : (
+                    <VolumeX size={16} aria-hidden="true" />
+                  )}
+                </button>
+              )}
               {messages.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => setMessages([INITIAL_GREETING])}
+                  onClick={() => {
+                    stopSpeechOutput();
+                    setSpeakingMsgId(null);
+                    setMessages([INITIAL_GREETING]);
+                  }}
                   aria-label="Reset conversation"
                   title="New conversation"
                   className="text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded-lg min-w-[36px] min-h-[36px] flex items-center justify-center"
@@ -218,7 +340,7 @@ export default function ChronoBot() {
               <div
                 key={m.id}
                 className={
-                  m.role === "user" ? "flex justify-end" : "flex justify-start"
+                  m.role === "user" ? "flex justify-end" : "flex flex-col items-start gap-1"
                 }
               >
                 <div
@@ -230,6 +352,26 @@ export default function ChronoBot() {
                 >
                   {m.text}
                 </div>
+                {m.role === "assistant" && speechOutSupported && (
+                  <button
+                    type="button"
+                    onClick={() => toggleSpeakMessage(m)}
+                    aria-label={speakingMsgId === m.id ? "Stop speaking reply" : "Listen to reply"}
+                    className="inline-flex items-center gap-1 text-[11px] text-[var(--muted)] hover:text-[var(--primary)] px-1 focus-ring rounded"
+                  >
+                    {speakingMsgId === m.id ? (
+                      <>
+                        <Square size={10} aria-hidden="true" />
+                        Stop
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 size={11} aria-hidden="true" />
+                        Listen
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             ))}
 
@@ -259,32 +401,59 @@ export default function ChronoBot() {
           </div>
 
           {/* Input bar */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage(input);
-            }}
-            className="p-2.5 border-t border-[var(--border)] bg-[var(--surface)] flex items-center gap-2"
-          >
-            <input
-              ref={inputRef}
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything about ChronoTriage…"
-              maxLength={600}
-              aria-label="Message ChronoBot"
-              className="input flex-1 text-sm min-h-[40px]"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || sending}
-              aria-label="Send message"
-              className="btn-primary min-h-[40px] px-3 shrink-0"
+          <div className="border-t border-[var(--border)] bg-[var(--surface)]">
+            {voiceError && (
+              <p role="alert" className="px-3 pt-2 text-[11px] text-[var(--must)]">
+                {voiceError}
+              </p>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendMessage(input);
+              }}
+              className="p-2.5 flex items-center gap-2"
             >
-              <Send size={16} aria-hidden="true" />
-            </button>
-          </form>
+              <input
+                ref={inputRef}
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={listening ? "Listening… speak now" : "Ask or speak about ChronoTriage…"}
+                maxLength={600}
+                aria-label="Message ChronoBot"
+                className="input flex-1 text-sm min-h-[40px]"
+              />
+              {speechInSupported && (
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  disabled={sending}
+                  aria-label={listening ? "Stop voice input" : "Speak your question"}
+                  title={listening ? "Stop listening" : "Speak question"}
+                  className={`min-h-[40px] px-2.5 rounded-lg border shrink-0 focus-ring flex items-center justify-center ${
+                    listening
+                      ? "border-[var(--must)] bg-[var(--must-bg)] text-[var(--must)]"
+                      : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--bg)]"
+                  }`}
+                >
+                  {listening ? (
+                    <MicOff size={16} aria-hidden="true" />
+                  ) : (
+                    <Mic size={16} aria-hidden="true" />
+                  )}
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={!input.trim() || sending}
+                aria-label="Send message"
+                className="btn-primary min-h-[40px] px-3 shrink-0"
+              >
+                <Send size={16} aria-hidden="true" />
+              </button>
+            </form>
+          </div>
         </section>
       )}
     </>

@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { POST as postVerify } from "./reminders/verify/route";
 import { POST as postReminders } from "./reminders/route";
 import { POST as postDeleted } from "./account/deleted/route";
-import { POST as postBriefing } from "./briefing/route";
+import { POST as postBriefing, GET as getBriefing } from "./briefing/route";
 import { POST as postChat } from "./chat/route";
 import { POST as postExplain } from "./explain/route";
 import { createOtpChallenge, confirmOtpChallenge } from "@/lib/emailVerify";
@@ -201,6 +201,11 @@ describe("API routes", () => {
   });
 
   it("provides clean $0 fallbacks when optional ElevenLabs / LLM keys are unset", async () => {
+    const capRes = await getBriefing();
+    expect(capRes.status).toBe(200);
+    const capJson = (await capRes.json()) as { provider: string };
+    expect(capJson.provider).toBe("browser");
+
     const briefingRes = await postBriefing(
       jsonReq(
         "/api/briefing",

@@ -5,16 +5,18 @@ export interface BriefingPayload {
   loadRatio: number;
   skipTitle?: string;
   firstName?: string;
+  greetingWord?: string;
 }
 
 export function buildBriefingScript(data: BriefingPayload): string {
-  const { mustDoTitles, loadRatio, skipTitle, firstName } = data;
+  const { mustDoTitles, loadRatio, skipTitle, firstName, greetingWord } = data;
   const n = mustDoTitles.length;
   const percent = Math.round(loadRatio * 100);
+  const opener = greetingWord?.trim() || "Good morning";
 
   const greetingPart = firstName
-    ? `Good morning, ${firstName}.`
-    : "Good morning.";
+    ? `${opener}, ${firstName}.`
+    : `${opener}.`;
 
   const mustPart =
     n === 0

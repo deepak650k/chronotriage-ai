@@ -12,6 +12,16 @@ const Body = z.object({
   firstName: z.string().max(40).optional(),
 });
 
+export async function GET() {
+  const hasElevenLabs = Boolean(
+    process.env.ELEVENLABS_API_KEY?.trim() && process.env.ELEVENLABS_VOICE_ID?.trim()
+  );
+  return NextResponse.json(
+    { provider: hasElevenLabs ? "elevenlabs" : "browser" },
+    { headers: { "Cache-Control": "no-store" } }
+  );
+}
+
 export async function POST(req: Request) {
   if (isCsrfBlocked(req)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

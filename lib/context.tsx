@@ -110,6 +110,7 @@ interface AppContextValue {
   updateTask: (task: Task) => void;
   deleteTask: (id: string) => void;
   updateSettings: (settings: Partial<Settings>) => void;
+  importBackup: (nextState: AppState) => void;
   user: UserProfile | null;
   login: (
     email: string,
@@ -221,6 +222,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     dispatch({ type: "UPDATE_SETTINGS", settings });
   }, []);
 
+  const importBackup = useCallback(
+    (nextState: AppState) => {
+      dispatch({ type: "HYDRATE", state: nextState, user });
+    },
+    [user]
+  );
+
   const login = useCallback(
     async (email: string, password: string, useForReminders = true) => {
       const res = await loginAccount({ email, password });
@@ -326,6 +334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         updateTask,
         deleteTask,
         updateSettings,
+        importBackup,
         user,
         login,
         register,

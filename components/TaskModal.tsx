@@ -673,8 +673,8 @@ function TaskModalInner({
               </div>
             )}
 
-            {/* Footer Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {/* Sticky Footer Actions */}
+            <div className="sticky bottom-0 z-10 bg-[var(--surface)] border-t border-[var(--border)] -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3 pb-1 flex flex-wrap items-center justify-between gap-2">
               {task ? (
                 <button
                   type="button"

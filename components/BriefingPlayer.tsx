@@ -1,9 +1,9 @@
-// components/BriefingPlayer.tsx – Spoken daily briefing player with per-state cache & transcript
+// components/BriefingPlayer.tsx – Spoken daily briefing player with ElevenLabs cache + free browser speech fallback
 
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { Volume2, Loader2 } from "lucide-react";
+import { Volume2, Square, Loader2 } from "lucide-react";
 import type { Settings, Task, TriageResult } from "@/lib/types";
 import { currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import { buildBriefingScript, type BriefingPayload } from "@/lib/briefingScript";
@@ -17,7 +17,9 @@ interface Props {
 
 export default function BriefingPlayer({ settings, tasks, results, today }: Props) {
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<"audio" | "browser" | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
 
@@ -51,15 +53,53 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
       if (cacheRef.current?.url) {
         URL.revokeObjectURL(cacheRef.current.url);
       }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, []);
 
-  const handlePlay = async () => {
-    setShowTranscript(true);
-    setErrorMsg(null);
+  const stopSpeaking = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  };
 
-    // Return cached audio for identical task state without spending ElevenLabs chars
+  const speakWithBrowser = (): boolean => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return false;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(transcript);
+      utterance.rate = 1;
+      utterance.pitch = 1;
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => setSpeaking(false);
+      setVoiceMode("browser");
+      setSpeaking(true);
+      window.speechSynthesis.speak(utterance);
+      return true;
+    } catch {
+      setSpeaking(false);
+      return false;
+    }
+  };
+
+  const handlePlay = async () => {
+    if (speaking) {
+      stopSpeaking();
+      return;
+    }
+
+    setShowTranscript(true);
+    setStatusMsg(null);
+
+    // Return cached audio for identical task state without extra API requests
     if (cacheRef.current && cacheRef.current.key === stateKey) {
+      setVoiceMode("audio");
       setAudioUrl(cacheRef.current.url);
       return;
     }
@@ -73,7 +113,9 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
       });
 
       if (!res.ok) {
-        setErrorMsg("Voice briefing is unavailable right now");
+        if (!speakWithBrowser()) {
+          setStatusMsg("Voice playback isn't supported in this browser — read your briefing below.");
+        }
         return;
       }
 
@@ -83,9 +125,12 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
         URL.revokeObjectURL(cacheRef.current.url);
       }
       cacheRef.current = { key: stateKey, url };
+      setVoiceMode("audio");
       setAudioUrl(url);
     } catch {
-      setErrorMsg("Voice briefing is unavailable right now");
+      if (!speakWithBrowser()) {
+        setStatusMsg("Voice playback isn't supported in this browser — read your briefing below.");
+      }
     } finally {
       setLoading(false);
     }
@@ -97,24 +142,35 @@ export default function BriefingPlayer({ settings, tasks, results, today }: Prop
         onClick={handlePlay}
         disabled={!settings.voiceEnabled || loading}
         className="btn-secondary gap-2 text-sm min-w-[190px]"
-        aria-label="Play today's briefing"
+        aria-label={speaking ? "Stop voice briefing" : "Play today's briefing"}
       >
         {loading ? (
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+        ) : speaking ? (
+          <Square size={14} aria-hidden="true" className="text-[var(--primary)]" />
         ) : (
           <Volume2 size={16} aria-hidden="true" />
         )}
-        {loading ? "Preparing briefing…" : "Play today's briefing"}
+        {loading
+          ? "Preparing briefing…"
+          : speaking
+          ? "Stop briefing"
+          : "Play today's briefing"}
       </button>
 
       {showTranscript && (
         <div className="card p-3 space-y-2 max-w-xl">
-          {errorMsg && (
-            <p className="text-xs font-medium text-[var(--later)]" role="status">
-              {errorMsg}
+          {voiceMode === "browser" && (
+            <p className="text-[11px] font-medium text-[var(--primary)]">
+              {speaking ? "Speaking using free browser voice…" : "Played using free browser voice"}
             </p>
           )}
-          {audioUrl && (
+          {statusMsg && (
+            <p className="text-xs font-medium text-[var(--later)]" role="status">
+              {statusMsg}
+            </p>
+          )}
+          {audioUrl && voiceMode === "audio" && (
             <audio controls autoPlay src={audioUrl} className="w-full h-10">
               Your browser does not support the audio element.
             </audio>

@@ -9,6 +9,8 @@ import {
   userKey,
   migrateGuestToUser,
   buildAccountExportJson,
+  parseBackupImport,
+  stripSecretSettings,
 } from "./storage";
 
 function createMockStorage() {
@@ -152,5 +154,50 @@ describe("storage", () => {
     expect(parsed.tasks).toHaveLength(1);
     expect(parsed.settings.verifiedEmailToken).toBeUndefined();
     expect(json).not.toContain("secret-hmac-token-should-not-export");
+  });
+
+  it("parseBackupImport restores tasks and per-day settings cleanly and strips tokens", () => {
+    const exported = defaultState();
+    exported.settings.weeklyCapacityHours = 18;
+    exported.settings.weekdayStudyHours = { sat: 6, sun: 5 };
+    exported.settings.dailyOverrides = { "2026-12-10": 7 };
+    exported.settings.dailyLoggedHours = { "2026-12-02": 1.5 };
+    exported.settings.reminderEmail = "student@college.edu";
+    exported.settings.verifiedReminderEmail = "student@college.edu";
+    exported.settings.verifiedEmailToken = "should-always-be-stripped";
+    exported.tasks = [
+      {
+        id: "task-1",
+        title: "Mathematics Problem Set",
+        course: "Mathematics",
+        dueDate: "2026-12-05",
+        estimatedHours: 2.5,
+        importance: 7,
+        status: "todo",
+        dependsOn: [],
+        notes: "Chapter 4",
+        userOverride: null,
+        createdAt: "2026-12-01T10:00:00.000Z",
+      },
+    ];
+
+    const safeOnly = { ...exported, settings: stripSecretSettings(exported.settings) };
+    expect(JSON.stringify(safeOnly)).not.toContain("should-always-be-stripped");
+
+    // Inject verified token inside JSON string to prove parseBackupImport strips it
+    const res = parseBackupImport(JSON.stringify(exported));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.importedTasks).toBe(1);
+    expect(res.state.tasks[0].title).toBe("Mathematics Problem Set");
+    expect(res.state.settings.weeklyCapacityHours).toBe(18);
+    expect(res.state.settings.weekdayStudyHours).toEqual({ sat: 6, sun: 5 });
+    expect(res.state.settings.dailyOverrides).toEqual({ "2026-12-10": 7 });
+    expect(res.state.settings.dailyLoggedHours).toEqual({ "2026-12-02": 1.5 });
+    expect(res.state.settings.verifiedEmailToken).toBe("");
+    expect(res.state.settings.verifiedReminderEmail).toBe("");
+
+    expect(parseBackupImport("not-json").ok).toBe(false);
+    expect(parseBackupImport(JSON.stringify({ hello: "world" })).ok).toBe(false);
   });
 });

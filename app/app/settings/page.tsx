@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from "react";
 import { addDays, format, parseISO } from "date-fns";
 import {
   Download,
+  Upload,
   RotateCcw,
   Sparkles,
   AlertCircle,
@@ -20,7 +21,7 @@ import type { Settings, WeekCapacityOverride, WeekdayKey } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { isReminderEmailVerified } from "@/lib/storage";
+import { isReminderEmailVerified, parseBackupImport, stripSecretSettings } from "@/lib/storage";
 import {
   WEEKDAY_KEYS,
   getDailyStudyHours,
@@ -31,10 +32,11 @@ import {
 import { postVerifyOtp } from "@/lib/verifyClient";
 
 export default function SettingsPage() {
-  const { state, updateSettings, loadDemo, reset, isLoaded, today, user } = useApp();
+  const { state, updateSettings, importBackup, loadDemo, reset, isLoaded, today, user } = useApp();
   const { showToast } = useToast();
   const [formKey, setFormKey] = useState(0);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   if (!isLoaded || !today) {
     return (
@@ -133,7 +135,11 @@ export default function SettingsPage() {
           </button>
           <button
             onClick={() => {
-              const blob = new Blob([JSON.stringify(state, null, 2)], {
+              const safePayload = {
+                ...state,
+                settings: stripSecretSettings(state.settings),
+              };
+              const blob = new Blob([JSON.stringify(safePayload, null, 2)], {
                 type: "application/json",
               });
               const url = URL.createObjectURL(blob);
@@ -148,6 +154,41 @@ export default function SettingsPage() {
           >
             <Download size={16} aria-hidden="true" />
             Export JSON
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            aria-label="Import backup JSON file"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (file.size > 1_000_000) {
+                showToast("Backup file is too large (max 1 MB).");
+                return;
+              }
+              const text = await file.text().catch(() => "");
+              const parsed = parseBackupImport(text);
+              if (!parsed.ok) {
+                showToast(parsed.error);
+                return;
+              }
+              importBackup(parsed.state);
+              setFormKey((k) => k + 1);
+              showToast(
+                `Restored ${parsed.importedTasks} task${parsed.importedTasks === 1 ? "" : "s"} and settings.`
+              );
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => importInputRef.current?.click()}
+            className="btn-secondary gap-1.5 text-sm"
+          >
+            <Upload size={16} aria-hidden="true" />
+            Import JSON
           </button>
           <button
             onClick={() => setResetConfirmOpen(true)}

@@ -28,6 +28,7 @@ import {
   isValidEmail,
   validatePasswordStrength,
   validateDob,
+  validateGender,
   hasAccount,
   resetAccountPassword,
   changeAccountPassword,
@@ -189,6 +190,11 @@ export default function LoginPage() {
     const dobErr = validateDob(dob);
     if (dobErr) {
       setError(dobErr);
+      return;
+    }
+    const genderErr = validateGender(gender);
+    if (genderErr) {
+      setError(genderErr);
       return;
     }
     const pwErr = validatePasswordStrength(password);
@@ -786,7 +792,7 @@ export default function LoginPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label htmlFor="edit-dob" className="label">
-                        Date of birth
+                        Date of birth <span className="text-[var(--must)]">*</span>
                       </label>
                       <input
                         id="edit-dob"
@@ -796,19 +802,21 @@ export default function LoginPage() {
                         value={editDob}
                         onChange={(e) => setEditDob(e.target.value)}
                         className="input"
+                        required
                       />
                     </div>
                     <div className="space-y-1">
                       <label htmlFor="edit-gender" className="label">
-                        Gender
+                        Gender <span className="text-[var(--must)]">*</span>
                       </label>
                       <select
                         id="edit-gender"
                         value={editGender}
                         onChange={(e) => setEditGender(e.target.value as Gender)}
                         className="input"
+                        required
                       >
-                        <option value="">Not specified</option>
+                        <option value="">Select…</option>
                         <option value="female">Female</option>
                         <option value="male">Male</option>
                         <option value="non_binary">Non-binary</option>
@@ -1208,7 +1216,7 @@ export default function LoginPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label htmlFor="auth-dob" className="label">
-                        Date of birth <span className="font-normal text-[var(--muted)]">(optional)</span>
+                        Date of birth <span className="text-[var(--must)]">*</span>
                       </label>
                       <input
                         id="auth-dob"
@@ -1219,17 +1227,19 @@ export default function LoginPage() {
                         value={dob}
                         onChange={(e) => setDob(e.target.value)}
                         className="input"
+                        required
                       />
                     </div>
                     <div className="space-y-1">
                       <label htmlFor="auth-gender" className="label">
-                        Gender <span className="font-normal text-[var(--muted)]">(optional)</span>
+                        Gender <span className="text-[var(--must)]">*</span>
                       </label>
                       <select
                         id="auth-gender"
                         value={gender}
                         onChange={(e) => setGender(e.target.value as Gender)}
                         className="input"
+                        required
                       >
                         <option value="">Select…</option>
                         <option value="female">Female</option>

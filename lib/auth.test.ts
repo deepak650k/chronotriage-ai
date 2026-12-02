@@ -31,6 +31,10 @@ function createMockStorage() {
 }
 
 const STRONG_PASS = "StudyPass123!";
+const DEFAULT_PROFILE = {
+  dob: "2005-04-10",
+  gender: "male" as const,
+};
 
 describe("auth", () => {
   beforeEach(() => {
@@ -55,6 +59,7 @@ describe("auth", () => {
       name: "  Aarav <script>alert(1)</script> ",
       email: "Aarav@College.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
     expect(res.ok).toBe(true);
     if (res.ok) {
@@ -73,12 +78,14 @@ describe("auth", () => {
       name: "Maya",
       email: "maya@college.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
 
     const dup = await registerAccount({
       name: "Maya",
       email: "maya@college.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
     expect(dup.ok).toBe(false);
 
@@ -118,6 +125,7 @@ describe("auth", () => {
       name: "Riya",
       email: "riya@college.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
     expect(getSessionUser()?.email).toBe("riya@college.edu");
 
@@ -135,6 +143,7 @@ describe("auth", () => {
       name: "Kabir",
       email: "kabir@college.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
     clearSessionUser();
 
@@ -172,6 +181,7 @@ describe("auth", () => {
       name: "Zoya",
       email: "zoya@college.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
 
     const bad = await changeAccountPassword({
@@ -193,10 +203,29 @@ describe("auth", () => {
     expect(loginNew.ok).toBe(true);
   });
 
-  it("stores and updates optional DOB and gender on profile", async () => {
+  it("requires valid DOB and gender on registration and profile updates", async () => {
+    expect(validateDob("")).not.toBeNull();
     expect(validateDob("2099-01-01")).not.toBeNull();
     expect(validateDob("2004-02-31")).not.toBeNull();
     expect(validateDob("2004-05-12")).toBeNull();
+
+    const missingDob = await registerAccount({
+      name: "Meera",
+      email: "meera@college.edu",
+      password: STRONG_PASS,
+      dob: "",
+      gender: "female",
+    });
+    expect(missingDob.ok).toBe(false);
+
+    const missingGender = await registerAccount({
+      name: "Meera",
+      email: "meera@college.edu",
+      password: STRONG_PASS,
+      dob: "2004-05-12",
+      gender: "",
+    });
+    expect(missingGender.ok).toBe(false);
 
     const reg = await registerAccount({
       name: "Meera",
@@ -210,6 +239,13 @@ describe("auth", () => {
       expect(reg.user.dob).toBe("2004-05-12");
       expect(reg.user.gender).toBe("female");
     }
+
+    const clearedDob = updateAccountProfile({
+      email: "meera@college.edu",
+      dob: "",
+      gender: "female",
+    });
+    expect(clearedDob.ok).toBe(false);
 
     const updated = updateAccountProfile({
       email: "meera@college.edu",
@@ -232,11 +268,13 @@ describe("auth", () => {
       name: "Ananya",
       email: "ananya@college.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
     await registerAccount({
       name: "Rohan",
       email: "rohan@college.edu",
       password: STRONG_PASS,
+      ...DEFAULT_PROFILE,
     });
     expect(getSessionUser()?.email).toBe("rohan@college.edu");
 

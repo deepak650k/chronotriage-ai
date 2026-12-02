@@ -208,10 +208,15 @@ function normalizeGender(raw?: string): Gender {
   return VALID_GENDERS.has(val) ? val : "";
 }
 
-/** Validates optional DOB ("YYYY-MM-DD"). Returns null if empty or valid. */
+/** Validates mandatory Gender selection. Returns error string or null if valid. */
+export function validateGender(raw?: string): string | null {
+  return normalizeGender(raw) ? null : "Please select your gender.";
+}
+
+/** Validates mandatory DOB ("YYYY-MM-DD"). Returns error string or null if valid. */
 export function validateDob(raw?: string): string | null {
   const dob = (raw ?? "").trim();
-  if (!dob) return null;
+  if (!dob) return "Please enter your date of birth.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
     return "Please enter a valid date of birth (YYYY-MM-DD).";
   }
@@ -320,6 +325,9 @@ export async function registerAccount(params: {
 
   const dobErr = validateDob(dob);
   if (dobErr) return { ok: false, error: dobErr };
+
+  const genderErr = validateGender(gender);
+  if (genderErr) return { ok: false, error: genderErr };
 
   const pwError = validatePasswordStrength(password);
   if (pwError) return { ok: false, error: pwError };
@@ -430,6 +438,8 @@ export function updateAccountProfile(params: {
 
   const nextGender =
     params.gender !== undefined ? normalizeGender(params.gender) : current.gender ?? "";
+  const genderErr = validateGender(nextGender);
+  if (genderErr) return { ok: false, error: genderErr };
 
   const updated: StoredAccount = {
     ...current,

@@ -9,10 +9,18 @@ import { Plus, Sparkles } from "lucide-react";
 import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
-import { isOpen, currentWeekHours, getWeekCapacity } from "@/lib/triage";
+import {
+  isOpen,
+  currentWeekHours,
+  currentDayPlannedHours,
+  getWeekCapacity,
+  getDailyStudyHours,
+  getLoggedStudyHours,
+} from "@/lib/triage";
 import { greeting } from "@/lib/utils";
 import SummaryCards from "@/components/SummaryCards";
 import LoadMeter from "@/components/LoadMeter";
+import DailyStudyMeter from "@/components/DailyStudyMeter";
 import TaskCard from "@/components/TaskCard";
 import SkipPanel from "@/components/SkipPanel";
 import EmptyState from "@/components/EmptyState";
@@ -23,7 +31,7 @@ import TaskModal from "@/components/TaskModal";
 const CATEGORY_ORDER: Record<Category, number> = { must: 0, later: 1, skip: 2 };
 
 export default function DashboardPage() {
-  const { state, triageResults, loadDemo, isLoaded, today, user } = useApp();
+  const { state, triageResults, loadDemo, updateSettings, isLoaded, today, user } = useApp();
   const { showToast } = useToast();
   const [filter, setFilter] = useState<Category | "all">("all");
   const [editingTask, setEditingTask] = useState<Task | undefined>();
@@ -95,6 +103,21 @@ export default function DashboardPage() {
   const topFocusTask = sortedTasks.find(
     (t) => triageResults.get(t.id)?.category === "must"
   );
+  const todayIso = format(today, "yyyy-MM-dd");
+  const todayGoal = getDailyStudyHours(state.settings, today);
+  const studiedToday = getLoggedStudyHours(state.settings, today);
+  const plannedToday = currentDayPlannedHours(state.tasks, today);
+
+  const handleAdjustStudied = (nextHours: number) => {
+    const prevMap = state.settings.dailyLoggedHours ?? {};
+    const nextMap = { ...prevMap };
+    if (nextHours <= 0) {
+      delete nextMap[todayIso];
+    } else {
+      nextMap[todayIso] = nextHours;
+    }
+    updateSettings({ dailyLoggedHours: nextMap });
+  };
 
   return (
     <div className="max-w-[1120px] mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-8 space-y-6 pb-24 sm:pb-10">
@@ -153,18 +176,22 @@ export default function DashboardPage() {
         />
       ) : (
         <>
-          {/* Summary Cards + Load Meter */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-            <div className="lg:col-span-2">
-              <SummaryCards
-                counts={counts}
-                activeFilter={filter}
-                onFilter={setFilter}
-              />
-            </div>
+          {/* Summary Cards + Capacity / Daily Study Meters */}
+          <SummaryCards
+            counts={counts}
+            activeFilter={filter}
+            onFilter={setFilter}
+          />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
             <LoadMeter
               hours={weekHours}
               capacity={getWeekCapacity(state.settings, today)}
+            />
+            <DailyStudyMeter
+              studiedHours={studiedToday}
+              plannedTodayHours={plannedToday}
+              dailyGoal={todayGoal}
+              onAdjustStudied={handleAdjustStudied}
             />
           </div>
 

@@ -1,7 +1,13 @@
 // lib/triage.test.ts – Vitest unit tests for the triage engine
 
 import { describe, it, expect } from "vitest";
-import { triage, getWeekCapacity, getDailyStudyHours } from "./triage";
+import {
+  triage,
+  getWeekCapacity,
+  getDailyStudyHours,
+  currentDayPlannedHours,
+  getLoggedStudyHours,
+} from "./triage";
 import type { Task, Settings } from "./types";
 
 const TODAY = new Date(2026, 10, 23); // Monday 23 Nov 2026
@@ -146,5 +152,46 @@ describe("triage engine", () => {
     expect(r.get("this-week-low")!.category).toBe("later");
     expect(r.get("custom-week-low")!.weekOverloaded).toBe(true);
     expect(r.get("custom-week-low")!.category).toBe("skip");
+  });
+
+  it("resolves daily study hours in precedence: exact date -> week -> weekday -> default", () => {
+    const layered: Settings = {
+      ...settings,
+      dailyStudyHours: 3,
+      weekdayStudyHours: { sat: 6, mon: 2 },
+      weeklyOverrides: {
+        "2026-12-07": { weeklyCapacityHours: 14, dailyStudyHours: 1.5 },
+      },
+      dailyOverrides: {
+        "2026-12-09": 5, // Wednesday inside custom week 2026-12-07
+      },
+      dailyLoggedHours: {
+        "2026-11-23": 2.5,
+      },
+    };
+
+    // Exact date override wins over week/weekday/default
+    expect(getDailyStudyHours(layered, "2026-12-09")).toBe(5);
+    // Other days in week 2026-12-07 use week override (1.5), even Monday/Saturday
+    expect(getDailyStudyHours(layered, "2026-12-07")).toBe(1.5);
+    expect(getDailyStudyHours(layered, "2026-12-12")).toBe(1.5);
+    // Normal week without week daily override uses weekday schedule (2026-11-23 is Mon, 2026-11-28 is Sat, 2026-11-24 is Tue)
+    expect(getDailyStudyHours(layered, "2026-11-23")).toBe(2);
+    expect(getDailyStudyHours(layered, "2026-11-28")).toBe(6);
+    expect(getDailyStudyHours(layered, "2026-11-24")).toBe(3);
+
+    // Daily logged + due-today hours helpers
+    expect(getLoggedStudyHours(layered, TODAY)).toBe(2.5);
+    expect(getLoggedStudyHours(layered, "2026-11-24")).toBe(0);
+    expect(
+      currentDayPlannedHours(
+        [
+          mk({ id: "due-today-1", dueDate: "2026-11-23", estimatedHours: 1.5 }),
+          mk({ id: "due-today-done", dueDate: "2026-11-23", estimatedHours: 4, status: "done" }),
+          mk({ id: "due-tomorrow", dueDate: "2026-11-24", estimatedHours: 2 }),
+        ],
+        TODAY
+      )
+    ).toBe(1.5);
   });
 });

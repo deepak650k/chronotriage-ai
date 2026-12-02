@@ -2,9 +2,10 @@
 
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Plus } from "lucide-react";
-import type { Task, TriageResult } from "@/lib/types";
+import type { Settings, Task, TriageResult } from "@/lib/types";
+import { getDailyStudyHours } from "@/lib/triage";
 import { formatDate } from "@/lib/utils";
 import TaskCard from "./TaskCard";
 
@@ -12,6 +13,8 @@ interface Props {
   date: string | null;
   tasks: Task[];
   results: Map<string, TriageResult>;
+  settings: Settings;
+  onUpdateDailyLimit: (dateIso: string, hours: number | null) => void;
   onClose: () => void;
   onAddTask: (date: string) => void;
   onEditTask: (task: Task) => void;
@@ -21,11 +24,14 @@ export default function DayPanel({
   date,
   tasks,
   results,
+  settings,
+  onUpdateDailyLimit,
   onClose,
   onAddTask,
   onEditTask,
 }: Props) {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const [draftForDate, setDraftForDate] = useState<{ date: string; value: string } | null>(null);
 
   useEffect(() => {
     if (!date) return;
@@ -44,6 +50,10 @@ export default function DayPanel({
       t.dueDate === date && (t.status === "todo" || t.status === "in_progress")
   );
   const totalHours = dayTasks.reduce((s, t) => s + t.estimatedHours, 0);
+  const dailyLimit = getDailyStudyHours(settings, date);
+  const hasExplicitDayLimit = settings.dailyOverrides?.[date] !== undefined;
+  const inputVal =
+    draftForDate && draftForDate.date === date ? draftForDate.value : String(dailyLimit);
 
   return (
     <div
@@ -63,7 +73,7 @@ export default function DayPanel({
             </h2>
             <p className="text-xs text-[var(--muted)]">
               {dayTasks.length} open task{dayTasks.length !== 1 ? "s" : ""} ·{" "}
-              {totalHours} h planned
+              {totalHours} h planned · {dailyLimit} h study limit
             </p>
           </div>
           <button
@@ -74,6 +84,45 @@ export default function DayPanel({
           >
             <X size={18} aria-hidden="true" />
           </button>
+        </div>
+
+        <div className="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--bg)]/50 flex items-center justify-between gap-2 text-xs">
+          <label htmlFor="day-panel-limit" className="font-medium text-[var(--text)]">
+            Study hours limit for this day
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="day-panel-limit"
+              type="number"
+              min={0.5}
+              max={16}
+              step={0.5}
+              value={inputVal}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setDraftForDate({ date, value: raw });
+                if (raw.trim() === "") return;
+                const v = Number(raw);
+                if (!Number.isNaN(v) && v >= 0.5 && v <= 16) {
+                  onUpdateDailyLimit(date, v);
+                }
+              }}
+              onBlur={() => setDraftForDate(null)}
+              className="input w-20 min-h-[34px] text-center text-xs py-1 px-2"
+            />
+            {hasExplicitDayLimit && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftForDate(null);
+                  onUpdateDailyLimit(date, null);
+                }}
+                className="text-[11px] text-[var(--muted)] hover:text-[var(--text)] underline underline-offset-2"
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="p-4 space-y-3 overflow-y-auto flex-1">

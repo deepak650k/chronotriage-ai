@@ -10,7 +10,7 @@ import DayPanel from "@/components/DayPanel";
 import TaskModal from "@/components/TaskModal";
 
 export default function CalendarPage() {
-  const { state, triageResults, isLoaded } = useApp();
+  const { state, triageResults, updateSettings, isLoaded } = useApp();
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalDate, setModalDate] = useState<string | undefined>();
@@ -69,6 +69,13 @@ export default function CalendarPage() {
         date={selectedDay}
         tasks={state.tasks}
         results={triageResults}
+        settings={state.settings}
+        onUpdateDailyLimit={(dateIso, hours) => {
+          const next = { ...(state.settings.dailyOverrides ?? {}) };
+          if (hours === null) delete next[dateIso];
+          else next[dateIso] = hours;
+          updateSettings({ dailyOverrides: next });
+        }}
         onClose={() => setSelectedDay(null)}
         onAddTask={(date) => {
           setEditingTask(undefined);

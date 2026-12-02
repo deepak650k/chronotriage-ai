@@ -4,10 +4,11 @@
 import {
   differenceInCalendarDays,
   format,
+  getISODay,
   parseISO,
   startOfISOWeek,
 } from "date-fns";
-import type { Category, Settings, Task, TriageResult } from "./types";
+import type { Category, Settings, Task, TriageResult, WeekdayKey } from "./types";
 import { buildReason } from "./reasons";
 
 export const T = {
@@ -41,16 +42,39 @@ export const weekKeyFromDate = (date: Date): string =>
 export const weekKeyOf = (iso: string): string =>
   format(startOfISOWeek(parseISO(iso)), "yyyy-MM-dd");
 
-function resolveWeekKey(dateOrIso: Date | string): string | null {
+export const WEEKDAY_KEYS: readonly WeekdayKey[] = [
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+  "sun",
+];
+
+function parseDateInput(dateOrIso: Date | string): Date | null {
   try {
-    if (dateOrIso instanceof Date) {
-      return Number.isNaN(dateOrIso.getTime()) ? null : weekKeyFromDate(dateOrIso);
-    }
-    const parsed = parseISO(dateOrIso);
-    return Number.isNaN(parsed.getTime()) ? null : weekKeyFromDate(parsed);
+    const parsed = dateOrIso instanceof Date ? dateOrIso : parseISO(dateOrIso);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
   } catch {
     return null;
   }
+}
+
+export function dayKeyFromDate(dateOrIso: Date | string): string | null {
+  const parsed = parseDateInput(dateOrIso);
+  return parsed ? format(parsed, "yyyy-MM-dd") : null;
+}
+
+export function weekdayKeyOf(dateOrIso: Date | string): WeekdayKey | null {
+  const parsed = parseDateInput(dateOrIso);
+  if (!parsed) return null;
+  return WEEKDAY_KEYS[getISODay(parsed) - 1] ?? null;
+}
+
+function resolveWeekKey(dateOrIso: Date | string): string | null {
+  const parsed = parseDateInput(dateOrIso);
+  return parsed ? weekKeyFromDate(parsed) : null;
 }
 
 /** Returns effective weekly capacity hours for the week containing `dateOrIso`. */
@@ -60,11 +84,42 @@ export function getWeekCapacity(settings: Settings, dateOrIso: Date | string): n
   return settings.weeklyOverrides?.[key]?.weeklyCapacityHours ?? settings.weeklyCapacityHours;
 }
 
-/** Returns effective daily study hours for the week containing `dateOrIso`. */
+/**
+ * Returns effective daily study hours for `dateOrIso`.
+ * Precedence: specific date override -> custom week override -> day-of-week schedule -> default.
+ */
 export function getDailyStudyHours(settings: Settings, dateOrIso: Date | string): number {
-  const key = resolveWeekKey(dateOrIso);
-  if (!key) return settings.dailyStudyHours;
-  return settings.weeklyOverrides?.[key]?.dailyStudyHours ?? settings.dailyStudyHours;
+  const dayKey = dayKeyFromDate(dateOrIso);
+  if (dayKey && settings.dailyOverrides?.[dayKey] !== undefined) {
+    return settings.dailyOverrides[dayKey];
+  }
+  const weekKey = resolveWeekKey(dateOrIso);
+  if (weekKey && settings.weeklyOverrides?.[weekKey]?.dailyStudyHours !== undefined) {
+    return settings.weeklyOverrides[weekKey].dailyStudyHours!;
+  }
+  const weekdayKey = weekdayKeyOf(dateOrIso);
+  if (weekdayKey && settings.weekdayStudyHours?.[weekdayKey] !== undefined) {
+    return settings.weekdayStudyHours[weekdayKey]!;
+  }
+  return settings.dailyStudyHours;
+}
+
+/** Returns logged study hours for `dateOrIso` (defaults to 0). */
+export function getLoggedStudyHours(settings: Settings, dateOrIso: Date | string): number {
+  const dayKey = dayKeyFromDate(dateOrIso);
+  if (!dayKey) return 0;
+  return settings.dailyLoggedHours?.[dayKey] ?? 0;
+}
+
+/** Sums open task hours whose deadline falls on `today`. */
+export function currentDayPlannedHours(
+  tasks: Task[],
+  today: Date = new Date()
+): number {
+  const todayIso = format(today, "yyyy-MM-dd");
+  return tasks
+    .filter((t) => isOpen(t) && t.dueDate === todayIso)
+    .reduce((sum, t) => sum + t.estimatedHours, 0);
 }
 
 export function currentWeekHours(

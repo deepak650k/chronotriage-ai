@@ -134,6 +134,7 @@ export default function CalendarGrid({
             const dayTasks = tasksByDate[iso] ?? [];
             const isToday = isSameDay(d, today);
             const hours = hoursByDate[iso] ?? 0;
+            const dailyLimit = getDailyStudyHours(settings, d);
             return (
               <div
                 key={iso}
@@ -153,9 +154,9 @@ export default function CalendarGrid({
                     {format(d, "EEE d MMM")}
                     {isToday ? " (Today)" : ""}
                   </span>
-                  {hours > 0 && (
-                    <span className="text-xs text-[var(--muted)]">{hours} h</span>
-                  )}
+                  <span className="text-xs text-[var(--muted)]">
+                    {hours > 0 ? `${hours} / ${dailyLimit} h` : `${dailyLimit} h limit`}
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {dayTasks.map((t) => {

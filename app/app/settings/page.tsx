@@ -13,14 +13,21 @@ import {
   ShieldCheck,
   RefreshCw,
   CalendarRange,
+  CalendarDays,
   X,
 } from "lucide-react";
-import type { Settings, WeekCapacityOverride } from "@/lib/types";
+import type { Settings, WeekCapacityOverride, WeekdayKey } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { isReminderEmailVerified } from "@/lib/storage";
-import { getDailyStudyHours, getWeekCapacity, weekKeyFromDate, weekKeyOf } from "@/lib/triage";
+import {
+  WEEKDAY_KEYS,
+  getDailyStudyHours,
+  getWeekCapacity,
+  weekKeyFromDate,
+  weekKeyOf,
+} from "@/lib/triage";
 import { postVerifyOtp } from "@/lib/verifyClient";
 
 export default function SettingsPage() {
@@ -500,7 +507,7 @@ function WeekOverridesSection({
   );
 
   const effectiveWeekly = getWeekCapacity(settings, selectedWeekKey);
-  const effectiveDaily = getDailyStudyHours(settings, selectedWeekKey);
+  const effectiveDaily = activeOverride?.dailyStudyHours ?? settings.dailyStudyHours;
 
   const [draftWeekly, setDraftWeekly] = useState<string | null>(null);
   const [draftDaily, setDraftDaily] = useState<string | null>(null);
@@ -737,8 +744,9 @@ function WeekOverridesSection({
           </p>
           <div className="flex flex-wrap gap-2">
             {savedOverrideEntries.map(([wk, ov]) => {
-              const wkHours = ov.weeklyCapacityHours ?? settings.weeklyCapacityHours;
-              const dyHours = ov.dailyStudyHours ?? settings.dailyStudyHours;
+              const parts: string[] = [];
+              if (ov.weeklyCapacityHours !== undefined) parts.push(`${ov.weeklyCapacityHours}h/wk`);
+              if (ov.dailyStudyHours !== undefined) parts.push(`${ov.dailyStudyHours}h/day`);
               return (
                 <div
                   key={wk}
@@ -749,7 +757,7 @@ function WeekOverridesSection({
                     onClick={() => selectWeek(wk)}
                     className="hover:text-[var(--primary)] font-medium text-[var(--text)]"
                   >
-                    {formatWeekRange(wk)} · {wkHours}h/wk, {dyHours}h/day
+                    {formatWeekRange(wk)} · {parts.join(", ")}
                   </button>
                   <button
                     type="button"
@@ -765,6 +773,287 @@ function WeekOverridesSection({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+const WEEKDAY_LABELS: Record<WeekdayKey, string> = {
+  mon: "Mon",
+  tue: "Tue",
+  wed: "Wed",
+  thu: "Thu",
+  fri: "Fri",
+  sat: "Sat",
+  sun: "Sun",
+};
+
+function DailyScheduleSection({
+  settings,
+  today,
+  onUpdate,
+}: {
+  settings: Settings;
+  today: Date;
+  onUpdate: (patch: Partial<Settings>) => void;
+}) {
+  const todayIso = format(today, "yyyy-MM-dd");
+  const weekdayMap = settings.weekdayStudyHours ?? {};
+  const dayMap = settings.dailyOverrides ?? {};
+
+  const [draftWeekdays, setDraftWeekdays] = useState<Partial<Record<WeekdayKey, string>>>({});
+  const [weekdayError, setWeekdayError] = useState<string | null>(null);
+
+  const [selectedDay, setSelectedDay] = useState<string>(todayIso);
+  const [draftDayHours, setDraftDayHours] = useState<string | null>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
+
+  const hasCustomWeekdays = WEEKDAY_KEYS.some((k) => weekdayMap[k] !== undefined);
+  const isCustomDay = dayMap[selectedDay] !== undefined;
+  const effectiveDayHours = getDailyStudyHours(settings, selectedDay);
+
+  const handleWeekdayChange = (day: WeekdayKey, raw: string) => {
+    setDraftWeekdays((prev) => ({ ...prev, [day]: raw }));
+    if (raw.trim() === "") {
+      setWeekdayError(null);
+      const next = { ...weekdayMap };
+      delete next[day];
+      onUpdate({ weekdayStudyHours: next });
+      return;
+    }
+    const res = validateBoundedNumber(raw, 0.5, 16, `${WEEKDAY_LABELS[day]} study hours`);
+    if (!res.valid) {
+      setWeekdayError(res.error);
+      return;
+    }
+    setWeekdayError(null);
+    onUpdate({ weekdayStudyHours: { ...weekdayMap, [day]: res.value } });
+  };
+
+  const resetWeekdays = () => {
+    setDraftWeekdays({});
+    setWeekdayError(null);
+    onUpdate({ weekdayStudyHours: {} });
+  };
+
+  const handleDayHoursChange = (raw: string) => {
+    setDraftDayHours(raw);
+    if (raw.trim() === "") {
+      setDayError(null);
+      const next = { ...dayMap };
+      delete next[selectedDay];
+      onUpdate({ dailyOverrides: next });
+      return;
+    }
+    const res = validateBoundedNumber(raw, 0.5, 16, "daily study hours");
+    if (!res.valid) {
+      setDayError(res.error);
+      return;
+    }
+    setDayError(null);
+    onUpdate({ dailyOverrides: { ...dayMap, [selectedDay]: res.value } });
+  };
+
+  const clearDayOverride = (iso: string) => {
+    const next = { ...dayMap };
+    delete next[iso];
+    onUpdate({ dailyOverrides: next });
+    if (iso === selectedDay) {
+      setDraftDayHours(null);
+      setDayError(null);
+    }
+  };
+
+  const savedDayEntries = Object.entries(dayMap)
+    .filter(([, hrs]) => typeof hrs === "number" && hrs > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+
+  const formatDayLabel = (iso: string) => {
+    try {
+      return format(parseISO(iso), "d MMM yyyy");
+    } catch {
+      return iso;
+    }
+  };
+
+  return (
+    <div id="daily-schedule" className="pt-4 border-t border-[var(--border)] space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-[var(--text)] flex items-center gap-1.5">
+            <CalendarDays size={16} className="text-[var(--primary)]" aria-hidden="true" />
+            Custom daily study hours (Mon–Sun &amp; specific dates)
+          </h3>
+          <p className="text-xs text-[var(--muted)]">
+            Set different study hours for each weekday or pick an exact date (overrides weekday &amp; week limits).
+          </p>
+        </div>
+        {hasCustomWeekdays && (
+          <button
+            type="button"
+            onClick={resetWeekdays}
+            className="text-xs text-[var(--muted)] hover:text-[var(--text)] underline underline-offset-2"
+          >
+            Reset Mon–Sun
+          </button>
+        )}
+      </div>
+
+      {/* Recurring Mon–Sun grid */}
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+          {WEEKDAY_KEYS.map((day) => {
+            const val =
+              draftWeekdays[day] !== undefined
+                ? draftWeekdays[day]!
+                : weekdayMap[day] !== undefined
+                ? String(weekdayMap[day])
+                : "";
+            return (
+              <div key={day} className="space-y-1">
+                <label
+                  htmlFor={`weekday-hours-${day}`}
+                  className="block text-xs font-medium text-[var(--muted)] text-center"
+                >
+                  {WEEKDAY_LABELS[day]}
+                </label>
+                <input
+                  id={`weekday-hours-${day}`}
+                  type="number"
+                  min={0.5}
+                  max={16}
+                  step={0.5}
+                  value={val}
+                  placeholder={String(settings.dailyStudyHours)}
+                  onChange={(e) => handleWeekdayChange(day, e.target.value)}
+                  onBlur={() => {
+                    if (!weekdayError) {
+                      setDraftWeekdays((prev) => {
+                        const copy = { ...prev };
+                        delete copy[day];
+                        return copy;
+                      });
+                    }
+                  }}
+                  aria-label={`${WEEKDAY_LABELS[day]} daily study hours`}
+                  className="input text-center text-sm px-2 py-1.5 min-h-[38px]"
+                />
+              </div>
+            );
+          })}
+        </div>
+        {weekdayError && (
+          <p role="alert" className="text-xs text-[var(--must)] flex items-center gap-1">
+            <AlertCircle size={13} aria-hidden="true" />
+            {weekdayError}
+          </p>
+        )}
+      </div>
+
+      {/* Specific date override */}
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-[var(--text)]">
+              Specific date limit ({formatDayLabel(selectedDay)})
+            </p>
+            <p className="text-xs text-[var(--muted)]">
+              {isCustomDay
+                ? `Custom limit of ${effectiveDayHours}h set for this exact date.`
+                : `Currently inheriting ${effectiveDayHours}h/day from week/weekday/default.`}
+            </p>
+          </div>
+          {isCustomDay ? (
+            <button
+              type="button"
+              onClick={() => clearDayOverride(selectedDay)}
+              className="text-xs text-[var(--muted)] hover:text-[var(--text)] underline underline-offset-2"
+            >
+              Use default
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--border)]/60 text-[var(--muted)]">
+              Inherited
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <label htmlFor="custom-day-picker" className="label text-xs">
+              Pick date
+            </label>
+            <input
+              id="custom-day-picker"
+              type="date"
+              value={selectedDay}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setSelectedDay(e.target.value);
+                setDraftDayHours(null);
+                setDayError(null);
+              }}
+              className="input w-auto min-h-[38px] text-xs py-1 px-2.5"
+            />
+          </div>
+
+          <div className="space-y-1 flex-1 min-w-[160px] max-w-[220px]">
+            <label htmlFor="custom-day-hours" className="label text-xs">
+              Study hours on this day
+            </label>
+            <input
+              id="custom-day-hours"
+              type="number"
+              min={0.5}
+              max={16}
+              step={0.5}
+              value={draftDayHours ?? String(effectiveDayHours)}
+              onChange={(e) => handleDayHoursChange(e.target.value)}
+              onBlur={() => {
+                if (!dayError) setDraftDayHours(null);
+              }}
+              className="input min-h-[38px]"
+            />
+          </div>
+        </div>
+
+        {dayError && (
+          <p role="alert" className="text-xs text-[var(--must)] flex items-center gap-1">
+            <AlertCircle size={13} aria-hidden="true" />
+            {dayError}
+          </p>
+        )}
+
+        {savedDayEntries.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {savedDayEntries.map(([iso, hrs]) => (
+              <div
+                key={iso}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDay(iso);
+                    setDraftDayHours(null);
+                    setDayError(null);
+                  }}
+                  className="hover:text-[var(--primary)] font-medium text-[var(--text)]"
+                >
+                  {formatDayLabel(iso)} · {hrs}h
+                </button>
+                <button
+                  type="button"
+                  onClick={() => clearDayOverride(iso)}
+                  aria-label={`Remove custom study hours for ${iso}`}
+                  className="text-[var(--muted)] hover:text-[var(--must)] p-0.5 rounded"
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -915,6 +1204,12 @@ function SettingsFields({
       </div>
 
       <WeekOverridesSection
+        settings={settings}
+        today={today}
+        onUpdate={handleUpdateSettings}
+      />
+
+      <DailyScheduleSection
         settings={settings}
         today={today}
         onUpdate={handleUpdateSettings}

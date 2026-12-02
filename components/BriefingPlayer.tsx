@@ -1,4 +1,4 @@
-// components/BriefingPlayer.tsx – Spoken daily briefing player (synchronous free browser voice + optional ElevenLabs audio)
+// components/BriefingPlayer.tsx – Spoken daily briefing player (Safari-safe browser voice + selector + optional ElevenLabs)
 
 "use client";
 
@@ -9,9 +9,12 @@ import { currentWeekHours, getWeekCapacity } from "@/lib/triage";
 import { buildBriefingScript, type BriefingPayload } from "@/lib/briefingScript";
 import { greeting } from "@/lib/utils";
 import {
+  getEnglishVoices,
+  getSavedVoiceUri,
   isSpeechOutputSupported,
   pauseSpeechOutput,
   resumeSpeechOutput,
+  setSavedVoiceUri,
   speakText,
   stopSpeechOutput,
 } from "@/lib/speech";
@@ -37,7 +40,10 @@ export default function BriefingPlayer({
   const [loading, setLoading] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [completedOnce, setCompletedOnce] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
+  const [voiceUri, setVoiceUri] = useState<string>("auto");
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceMode, setVoiceMode] = useState<"audio" | "browser" | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
@@ -58,9 +64,25 @@ export default function BriefingPlayer({
         // stay cleanly on free browser voice
       });
 
-    // Warm voice list early on Chromium/Safari
     if (isSpeechOutputSupported()) {
-      window.speechSynthesis.getVoices?.();
+      const synth = window.speechSynthesis;
+      const syncVoices = () => {
+        if (!active) return;
+        setVoices(getEnglishVoices());
+        setVoiceUri(getSavedVoiceUri());
+      };
+      // Read asynchronously after mount frame to load voices cleanly without effect-sync lint warning
+      const initTimer = setTimeout(syncVoices, 0);
+      synth.addEventListener?.("voiceschanged", syncVoices);
+      return () => {
+        active = false;
+        clearTimeout(initTimer);
+        synth.removeEventListener?.("voiceschanged", syncVoices);
+        if (cacheRef.current?.url) {
+          URL.revokeObjectURL(cacheRef.current.url);
+        }
+        stopSpeechOutput();
+      };
     }
 
     return () => {
@@ -103,27 +125,44 @@ export default function BriefingPlayer({
     setPaused(false);
   };
 
-  const startBrowserSpeech = (rate = speed): boolean => {
+  const startBrowserSpeech = (rate = speed, selectedUri = voiceUri): boolean => {
+    // Refresh voice list right on user gesture if Safari hadn't populated earlier
+    const latestVoices = getEnglishVoices();
+    if (latestVoices.length > 0 && voices.length === 0) {
+      setVoices(latestVoices);
+    }
+
     setVoiceMode("browser");
+    setStatusMsg(null);
     setPaused(false);
+    setCompletedOnce(false);
     setSpeaking(true);
+
     const started = speakText(transcript, {
       rate,
+      voiceURI: selectedUri,
       onStart: () => {
         setSpeaking(true);
         setPaused(false);
+        setStatusMsg(null);
       },
       onEnd: () => {
         setSpeaking(false);
         setPaused(false);
+        setCompletedOnce(true);
       },
       onError: () => {
         setSpeaking(false);
         setPaused(false);
+        setCompletedOnce(false);
+        setStatusMsg(
+          "Your browser blocked speech audio — try picking another voice below (e.g. Samantha) or check Mac System Settings → Accessibility → Spoken Content."
+        );
       },
     });
     if (!started) {
       setSpeaking(false);
+      setCompletedOnce(false);
       setStatusMsg("Voice playback isn't supported in this browser — read your briefing below.");
     }
     return started;
@@ -138,9 +177,8 @@ export default function BriefingPlayer({
     setShowTranscript(true);
     setStatusMsg(null);
 
-    // Run free browser speech SYNCHRONOUSLY inside click so Safari preserves user activation
     if (provider === "browser") {
-      startBrowserSpeech(speed);
+      startBrowserSpeech(speed, voiceUri);
       return;
     }
 
@@ -159,7 +197,7 @@ export default function BriefingPlayer({
       });
 
       if (!res.ok) {
-        startBrowserSpeech(speed);
+        startBrowserSpeech(speed, voiceUri);
         return;
       }
 
@@ -172,7 +210,7 @@ export default function BriefingPlayer({
       setVoiceMode("audio");
       setAudioUrl(url);
     } catch {
-      startBrowserSpeech(speed);
+      startBrowserSpeech(speed, voiceUri);
     } finally {
       setLoading(false);
     }
@@ -190,7 +228,15 @@ export default function BriefingPlayer({
   const changeSpeed = (nextSpeed: number) => {
     setSpeed(nextSpeed);
     if (speaking && voiceMode === "browser") {
-      startBrowserSpeech(nextSpeed);
+      startBrowserSpeech(nextSpeed, voiceUri);
+    }
+  };
+
+  const handleVoiceChange = (nextUri: string) => {
+    setVoiceUri(nextUri);
+    setSavedVoiceUri(nextUri);
+    if (voiceMode === "browser") {
+      startBrowserSpeech(speed, nextUri);
     }
   };
 
@@ -218,17 +264,21 @@ export default function BriefingPlayer({
       </button>
 
       {showTranscript && (
-        <div className="card p-3 space-y-2 max-w-xl">
-          {voiceMode === "browser" && !statusMsg && (
+        <div className="card p-3 space-y-2.5 max-w-xl">
+          {voiceMode === "browser" && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] font-medium text-[var(--primary)]">
                 {speaking
                   ? paused
                     ? "Paused (browser voice)"
-                    : "Speaking using free browser voice…"
-                  : "Finished · click Play to hear again"}
+                    : "Speaking…"
+                  : completedOnce
+                  ? "Finished · click Play to hear again"
+                  : statusMsg
+                  ? "Voice unavailable"
+                  : "Ready"}
               </p>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {speaking && (
                   <button
                     type="button"
@@ -238,6 +288,21 @@ export default function BriefingPlayer({
                     {paused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
                     {paused ? "Resume" : "Pause"}
                   </button>
+                )}
+                {voices.length > 0 && (
+                  <select
+                    aria-label="Choose voice"
+                    value={voiceUri}
+                    onChange={(e) => handleVoiceChange(e.target.value)}
+                    className="text-[11px] px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] max-w-[155px]"
+                  >
+                    <option value="auto">Auto (Best / System)</option>
+                    {voices.map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
                 )}
                 <div className="inline-flex items-center gap-0.5 border border-[var(--border)] rounded px-1 py-0.5">
                   {SPEED_OPTIONS.map((opt) => (

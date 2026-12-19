@@ -303,7 +303,9 @@ export default function LoginPage() {
   const [mode, setMode] = useState<AuthMode>("signin");
   const [recoveryLinkSent, setRecoveryLinkSent] = useState(false);
   const [cloudRecoveryReady, setCloudRecoveryReady] = useState(false);
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [middleName, setMiddleName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("");
   const [gender, setGender] = useState<Gender>("");
   const [email, setEmail] = useState("");
@@ -390,8 +392,12 @@ export default function LoginPage() {
   const sendSignupOtp = async () => {
     setError(null);
     const normalized = email.trim().toLowerCase();
-    if (!name.trim()) {
-      setError("Please enter your name.");
+    if (!firstName.trim()) {
+      setError("Please enter your first name.");
+      return;
+    }
+    if (!lastName.trim()) {
+      setError("Please enter your last name.");
       return;
     }
     if (!isValidEmail(normalized)) {
@@ -503,7 +509,12 @@ export default function LoginPage() {
         return;
       }
 
-      const regRes = await register(name, normalized, password, useForReminders, {
+      const fullName = [firstName, middleName, lastName]
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .join(" ");
+
+      const regRes = await register(fullName, normalized, password, useForReminders, {
         dob,
         gender,
         verifiedEmailToken: data.verifiedToken,
@@ -846,7 +857,9 @@ export default function LoginPage() {
 
         resetDeleteState();
         setDeleteOpen(false);
-        setName("");
+        setFirstName("");
+        setMiddleName("");
+        setLastName("");
         setEmail("");
         setPassword("");
         showToast(
@@ -1485,23 +1498,45 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {mode === "signup" && (
                 <>
-                  <div className="space-y-1">
-                    <label htmlFor="auth-name" className="label">
-                      First name <span className="text-[var(--must)]">*</span>
-                    </label>
-                    <div className="relative">
-                      <User
-                        size={16}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
-                        aria-hidden="true"
-                      />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="space-y-1">
+                      <label htmlFor="auth-first-name" className="label text-xs sm:text-[13px]">
+                        First name <span className="text-[var(--must)]">*</span>
+                      </label>
                       <input
-                        id="auth-name"
+                        id="auth-first-name"
                         type="text"
                         autoComplete="off"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        className="input pl-9"
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        className="input px-3 text-sm"
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="auth-middle-name" className="label text-xs sm:text-[13px]">
+                        Middle name
+                      </label>
+                      <input
+                        id="auth-middle-name"
+                        type="text"
+                        autoComplete="off"
+                        value={middleName}
+                        onChange={(e) => setMiddleName(e.target.value)}
+                        className="input px-3 text-sm"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="auth-last-name" className="label text-xs sm:text-[13px]">
+                        Last name <span className="text-[var(--must)]">*</span>
+                      </label>
+                      <input
+                        id="auth-last-name"
+                        type="text"
+                        autoComplete="off"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        className="input px-3 text-sm"
                         required
                       />
                     </div>

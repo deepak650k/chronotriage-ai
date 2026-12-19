@@ -106,6 +106,150 @@ function PasswordStrengthMeter({ password }: { password: string }) {
   );
 }
 
+const MONTH_NAMES = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+] as const;
+
+const GENDER_OPTIONS: Array<{ value: Exclude<Gender, "">; label: string }> = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
+
+function daysInMonth(yearNum: number, monthNum: number): number {
+  if (!monthNum) return 31;
+  const safeYear = yearNum || 2004;
+  return new Date(safeYear, monthNum, 0).getDate();
+}
+
+function DobSelectRow({
+  idPrefix,
+  value,
+  maxYear,
+  onChange,
+}: {
+  idPrefix: string;
+  value: string;
+  maxYear: number;
+  onChange: (nextIso: string) => void;
+}) {
+  const [draft, setDraft] = useState<{ y: string; m: string; d: string }>({ y: "", m: "", d: "" });
+
+  const [valY = "", valM = "", valD = ""] = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value.split("-")
+    : ["", "", ""];
+
+  const y = valY || draft.y;
+  const m = valM || draft.m;
+  const d = valD || draft.d;
+
+  const maxDays = daysInMonth(Number(y), Number(m));
+  const years: number[] = [];
+  for (let yr = maxYear; yr >= 1940; yr--) {
+    years.push(yr);
+  }
+
+  const updatePart = (next: { y: string; m: string; d: string }) => {
+    const cap = daysInMonth(Number(next.y), Number(next.m));
+    const clampedDay =
+      next.d && Number(next.d) > cap ? String(cap).padStart(2, "0") : next.d;
+    const normalized = { ...next, d: clampedDay };
+    setDraft(normalized);
+
+    if (normalized.y && normalized.m && normalized.d) {
+      onChange(`${normalized.y}-${normalized.m}-${normalized.d}`);
+    } else if (value) {
+      onChange("");
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <select
+        id={`${idPrefix}-day`}
+        aria-label="Birth day"
+        value={d}
+        onChange={(e) => updatePart({ y, m, d: e.target.value })}
+        className="input px-2.5 text-sm"
+      >
+        <option value="">Day</option>
+        {Array.from({ length: maxDays }, (_, idx) => {
+          const val = String(idx + 1).padStart(2, "0");
+          return (
+            <option key={val} value={val}>
+              {idx + 1}
+            </option>
+          );
+        })}
+      </select>
+      <select
+        id={`${idPrefix}-month`}
+        aria-label="Birth month"
+        value={m}
+        onChange={(e) => updatePart({ y, m: e.target.value, d })}
+        className="input px-2.5 text-sm"
+      >
+        <option value="">Month</option>
+        {MONTH_NAMES.map((label, idx) => {
+          const val = String(idx + 1).padStart(2, "0");
+          return (
+            <option key={val} value={val}>
+              {label}
+            </option>
+          );
+        })}
+      </select>
+      <select
+        id={`${idPrefix}-year`}
+        aria-label="Birth year"
+        value={y}
+        onChange={(e) => updatePart({ y: e.target.value, m, d })}
+        className="input px-2.5 text-sm"
+      >
+        <option value="">Year</option>
+        {years.map((yr) => (
+          <option key={yr} value={String(yr)}>
+            {yr}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function GenderPillGroup({
+  value,
+  onChange,
+}: {
+  value: Gender;
+  onChange: (g: Gender) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Gender">
+      {GENDER_OPTIONS.map((opt) => {
+        const selected = value === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(opt.value)}
+            className={cn(
+              "min-h-[40px] px-3.5 rounded-xl border text-xs sm:text-sm font-medium transition-all focus-ring",
+              selected
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)] shadow-sm"
+                : "bg-[var(--bg)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)]/50"
+            )}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const {
@@ -177,7 +321,7 @@ export default function LoginPage() {
     setDeleteOtp("");
   };
 
-  const todayIso = today ? today.toISOString().slice(0, 10) : undefined;
+  const maxDobYear = today ? today.getFullYear() : 2026;
 
   // Listen for Supabase PASSWORD_RECOVERY email link redirect
   useEffect(() => {
@@ -872,39 +1016,23 @@ export default function LoginPage() {
                       required
                     />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-3">
                     <div className="space-y-1">
-                      <label htmlFor="edit-dob" className="label">
+                      <label htmlFor="edit-dob-day" className="label">
                         Date of birth <span className="text-[var(--must)]">*</span>
                       </label>
-                      <input
-                        id="edit-dob"
-                        type="date"
-                        max={todayIso}
-                        min="1900-01-01"
+                      <DobSelectRow
+                        idPrefix="edit-dob"
                         value={editDob}
-                        onChange={(e) => setEditDob(e.target.value)}
-                        className="input"
-                        required
+                        maxYear={maxDobYear}
+                        onChange={setEditDob}
                       />
                     </div>
-                    <div className="space-y-1">
-                      <label htmlFor="edit-gender" className="label">
+                    <div className="space-y-1.5">
+                      <span className="label">
                         Gender <span className="text-[var(--must)]">*</span>
-                      </label>
-                      <select
-                        id="edit-gender"
-                        value={editGender}
-                        onChange={(e) => setEditGender(e.target.value as Gender)}
-                        className="input"
-                        required
-                      >
-                        <option value="">Select…</option>
-                        <option value="female">Female</option>
-                        <option value="male">Male</option>
-                        <option value="non_binary">Non-binary</option>
-                        <option value="prefer_not_to_say">Prefer not to say</option>
-                      </select>
+                      </span>
+                      <GenderPillGroup value={editGender} onChange={setEditGender} />
                     </div>
                   </div>
                   {editErr && (
@@ -1189,7 +1317,7 @@ export default function LoginPage() {
       <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
           <Clock size={14} aria-hidden="true" />
-          Student workspace
+          {cloudEnabled ? "Cloud-synced student workspace" : "Student workspace"}
         </div>
         <h1 className="text-[28px] leading-[34px] font-bold text-[var(--text)]">
           {mode === "signin"
@@ -1197,17 +1325,19 @@ export default function LoginPage() {
             : mode === "signup"
             ? signupChallenge
               ? "Verify your email"
-              : "Create your study profile"
+              : "Create your account"
             : "Reset your password"}
         </h1>
         <p className="text-sm text-[var(--muted)]">
           {mode === "signin"
-            ? "Sign in to personalise your planner and connect your email for daily Zapier reminders."
+            ? cloudEnabled
+              ? "Sign in to sync your deadlines, study schedule, and focus hours across devices."
+              : "Sign in to open your study planner and enable daily focus plan emails."
             : mode === "signup"
             ? signupChallenge
-              ? "Enter the 6-digit OTP sent to your email to verify and finish creating your account."
-              : "Step 1: Enter your details — we'll verify your email with a quick 6-digit OTP."
-            : "Verify ownership with a 6-digit email code, then choose a strong new password."}
+              ? "Enter the 6-digit verification code sent to your inbox."
+              : "Set up your profile in seconds — we'll send a quick 6-digit email verification code."
+            : "Verify your email to choose a new password."}
         </p>
       </div>
 
@@ -1275,7 +1405,7 @@ export default function LoginPage() {
                 <>
                   <div className="space-y-1">
                     <label htmlFor="auth-name" className="label">
-                      First name
+                      First name <span className="text-[var(--must)]">*</span>
                     </label>
                     <div className="relative">
                       <User
@@ -1295,48 +1425,30 @@ export default function LoginPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label htmlFor="auth-dob" className="label">
-                        Date of birth <span className="text-[var(--must)]">*</span>
-                      </label>
-                      <input
-                        id="auth-dob"
-                        type="date"
-                        autoComplete="off"
-                        max={todayIso}
-                        min="1900-01-01"
-                        value={dob}
-                        onChange={(e) => setDob(e.target.value)}
-                        className="input"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label htmlFor="auth-gender" className="label">
-                        Gender <span className="text-[var(--must)]">*</span>
-                      </label>
-                      <select
-                        id="auth-gender"
-                        value={gender}
-                        onChange={(e) => setGender(e.target.value as Gender)}
-                        className="input"
-                        required
-                      >
-                        <option value="">Select…</option>
-                        <option value="female">Female</option>
-                        <option value="male">Male</option>
-                        <option value="non_binary">Non-binary</option>
-                        <option value="prefer_not_to_say">Prefer not to say</option>
-                      </select>
-                    </div>
+                  <div className="space-y-1">
+                    <label htmlFor="auth-dob-day" className="label">
+                      Date of birth <span className="text-[var(--must)]">*</span>
+                    </label>
+                    <DobSelectRow
+                      idPrefix="auth-dob"
+                      value={dob}
+                      maxYear={maxDobYear}
+                      onChange={setDob}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="label">
+                      Gender <span className="text-[var(--must)]">*</span>
+                    </span>
+                    <GenderPillGroup value={gender} onChange={setGender} />
                   </div>
                 </>
               )}
 
               <div className="space-y-1">
                 <label htmlFor="auth-email" className="label">
-                  Email address
+                  Email address <span className="text-[var(--must)]">*</span>
                 </label>
                 <div className="relative">
                   <Mail
@@ -1359,7 +1471,7 @@ export default function LoginPage() {
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label htmlFor="auth-password" className="label">
-                    Password
+                    Password <span className="text-[var(--must)]">*</span>
                   </label>
                   {mode === "signin" && (
                     <button
@@ -1383,9 +1495,7 @@ export default function LoginPage() {
                     autoComplete={mode === "signup" ? "new-password" : "current-password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      mode === "signup" ? "Min 8 chars · A-Z · 0-9 · symbol" : "Enter your password"
-                    }
+                    placeholder={mode === "signin" ? "Enter your password" : ""}
                     className="input pl-9 pr-11"
                     required
                   />
@@ -1402,11 +1512,18 @@ export default function LoginPage() {
                     )}
                   </button>
                 </div>
-                {mode === "signup" && <PasswordStrengthMeter password={password} />}
+                {mode === "signup" &&
+                  (password ? (
+                    <PasswordStrengthMeter password={password} />
+                  ) : (
+                    <p className="text-xs text-[var(--muted)]">
+                      Use 8+ characters with uppercase, lowercase, number, and symbol.
+                    </p>
+                  ))}
               </div>
 
-              {/* Automation email opt-in */}
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] cursor-pointer">
+              {/* Daily email opt-in */}
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] cursor-pointer hover:border-[var(--primary)]/40 transition-colors">
                 <input
                   type="checkbox"
                   checked={useForReminders}
@@ -1414,10 +1531,9 @@ export default function LoginPage() {
                   className="mt-0.5 w-4 h-4 accent-[var(--primary)] shrink-0"
                 />
                 <span className="text-xs text-[var(--text)] leading-relaxed">
-                  Use this email for daily{" "}
-                  <strong className="font-semibold">Zapier email reminders</strong>{" "}
+                  Send my daily focus plan to this email{" "}
                   <span className="text-[var(--muted)]">
-                    (enables &ldquo;Email me today&apos;s plan&rdquo; automatically).
+                    (enables 1-click &ldquo;Email me today&apos;s plan&rdquo;).
                   </span>
                 </span>
               </label>

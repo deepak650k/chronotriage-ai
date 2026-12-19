@@ -73,6 +73,17 @@ describe("auth", () => {
     expect(rawAccounts).toContain("pbkdf2$100000$");
   });
 
+  it("rejects empty or removed gender options during validation", async () => {
+    const res = await registerAccount({
+      name: "Test User",
+      email: "test-gender@college.edu",
+      password: STRONG_PASS,
+      dob: "2005-04-10",
+      gender: "non_binary" as unknown as "male",
+    });
+    expect(res.ok).toBe(false);
+  });
+
   it("rejects duplicate emails and locks account after 5 failed attempts", async () => {
     await registerAccount({
       name: "Maya",

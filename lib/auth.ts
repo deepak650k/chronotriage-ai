@@ -8,12 +8,11 @@
 
 import { sanitizeName } from "./sanitize";
 
-export type Gender = "female" | "male" | "non_binary" | "prefer_not_to_say" | "";
+export type Gender = "female" | "male" | "prefer_not_to_say" | "";
 
 export const GENDER_LABELS: Record<Exclude<Gender, "">, string> = {
   female: "Female",
   male: "Male",
-  non_binary: "Non-binary",
   prefer_not_to_say: "Prefer not to say",
 };
 
@@ -199,7 +198,6 @@ const VALID_GENDERS = new Set<Gender>([
   "",
   "female",
   "male",
-  "non_binary",
   "prefer_not_to_say",
 ]);
 

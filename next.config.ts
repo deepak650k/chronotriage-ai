@@ -20,10 +20,14 @@ const botpressOrigins = Array.from(
     ].filter((v): v is string => Boolean(v))
   )
 );
+const supabaseOrigin = extractHttpsOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const supabaseConnectSrc = ` https://*.supabase.co wss://*.supabase.co${supabaseOrigin ? ` ${supabaseOrigin}` : ""}`;
 const extraScriptSrc = botpressOrigins.length ? ` ${botpressOrigins.join(" ")}` : "";
-const extraConnectSrc = botpressOrigins.length
-  ? ` ${botpressOrigins.join(" ")} https://messaging.botpress.cloud https://webchat.botpress.cloud`
-  : "";
+const extraConnectSrc =
+  supabaseConnectSrc +
+  (botpressOrigins.length
+    ? ` ${botpressOrigins.join(" ")} https://messaging.botpress.cloud https://webchat.botpress.cloud`
+    : "");
 
 // ── Security headers applied to every response ────────────────────────────────
 // Follows Next.js App Router static-rendering CSP guidance (without nonces)

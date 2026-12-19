@@ -13,8 +13,14 @@ import {
   ShieldCheck,
   Sparkles,
   ArrowRight,
+  Mic,
+  Cloud,
 } from "lucide-react";
 import { useApp } from "@/lib/context";
+import {
+  HeroTriageSimulator,
+  InteractiveFeatureTour,
+} from "@/components/LandingShowcase";
 
 export default function LandingPage() {
   const router = useRouter();
@@ -28,16 +34,16 @@ export default function LandingPage() {
   return (
     <div className="max-w-[1120px] mx-auto px-4 md:px-6 lg:px-8 py-10 md:py-16 space-y-16">
       {/* Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
-        <div className="space-y-6">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-start">
+        <div className="space-y-6 lg:pt-4">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
-            Built for busy semesters · 100% private &amp; free
+            Built for busy semesters · 100% free &amp; student-first
           </span>
           <h1 className="text-[32px] leading-[36px] md:text-[44px] md:leading-[48px] font-bold text-[var(--text)] tracking-tight">
             Know what to do, what can wait, and what to drop.
           </h1>
           <p className="text-lg text-[var(--muted)]">
-            Midterms, lab reports, and club deadlines colliding in the same week? ChronoTriage turns chaos into a calm, honest plan — with a plain-language reason for every call.
+            Midterms, lab reports, and club deadlines colliding in the same week? ChronoTriage turns chaos into a calm, honest plan — with Focus Timers, Voice Briefings, 4-Week Forecasts, and a plain-language reason for every call.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/app" className="btn-primary gap-2">
@@ -52,55 +58,28 @@ export default function LandingPage() {
               How to use guide
             </Link>
           </div>
-        </div>
-
-        {/* Static mock of dashboard cards */}
-        <div className="card p-5 space-y-3 bg-[var(--surface)]" aria-label="Sample triage view">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] pb-2 border-b border-[var(--border)]">
-            <span className="font-semibold text-[var(--text)]">Sample week · 14 / 20 h</span>
-            <span className="text-[var(--later)] font-medium">70% Getting full</span>
-          </div>
-
-          <div className="card border-l-4 border-l-[var(--must)] p-3 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase bg-[var(--must-bg)] text-[var(--must)]">
-                <Flame size={11} aria-hidden="true" /> Must Do
-              </span>
-              <span className="text-xs text-[var(--muted)]">Score 36.0</span>
-            </div>
-            <p className="font-semibold text-sm text-[var(--text)]">Maths assignment 4 · 4 h</p>
-            <p className="text-xs text-[var(--muted)]">
-              Due in 2 days, worth 9/10, about 4 h of work. Do this first.
-            </p>
-          </div>
-
-          <div className="card border-l-4 border-l-[var(--later)] p-3 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase bg-[var(--later-bg)] text-[var(--later)]">
-                <Clock size={11} aria-hidden="true" /> Schedule Later
-              </span>
-              <span className="text-xs text-[var(--muted)]">Score 16.8</span>
-            </div>
-            <p className="font-semibold text-sm text-[var(--text)]">Physics lab report · 6 h</p>
-            <p className="text-xs text-[var(--muted)]">
-              Worth 7/10 and due in 5 days. Plan about 6 h before then; no need to start today.
-            </p>
-          </div>
-
-          <div className="card border-l-4 border-l-[var(--skip)] p-3 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase bg-[var(--skip-bg)] text-[var(--skip)]">
-                <Leaf size={11} aria-hidden="true" /> Safe to Skip
-              </span>
-              <span className="text-xs text-[var(--muted)]">Score 6.9</span>
-            </div>
-            <p className="font-semibold text-sm text-[var(--text)]">Club poster design · 3 h</p>
-            <p className="text-xs text-[var(--muted)]">
-              Low impact (2/10), nothing depends on it, and that week is over capacity.
-            </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs text-[var(--muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck size={14} className="text-[var(--skip)]" aria-hidden="true" />
+              Guest mode or Cloud Sync (RLS)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Mic size={14} className="text-[var(--primary)]" aria-hidden="true" />
+              ChronoBot voice assistant
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Cloud size={14} className="text-[var(--primary)]" aria-hidden="true" />
+              Installable PWA + .ics export
+            </span>
           </div>
         </div>
+
+        {/* Interactive live triage sandbox */}
+        <HeroTriageSimulator />
       </section>
+
+      {/* Interactive product tour */}
+      <InteractiveFeatureTour />
 
       {/* How it works */}
       <section id="how-it-works" className="space-y-6 scroll-mt-20">
@@ -222,9 +201,9 @@ export default function LandingPage() {
         <h2 className="text-2xl font-bold text-[var(--text)]">Frequently asked questions</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="card p-5 space-y-1.5">
-            <h3 className="font-semibold text-[var(--text)]">Is my data private?</h3>
+            <h3 className="font-semibold text-[var(--text)]">Is my data private &amp; synced across devices?</h3>
             <p className="text-sm text-[var(--muted)]">
-              Yes. In this version your tasks stay in your own browser.
+              Yes. Use Guest Mode to keep tasks 100% local in your browser, or sign in for free Supabase Cloud Sync protected by Postgres Row Level Security so your phone and laptop stay in sync.
             </p>
           </div>
           <div className="card p-5 space-y-1.5">
@@ -238,19 +217,19 @@ export default function LandingPage() {
             </p>
           </div>
           <div className="card p-5 space-y-1.5">
-            <h3 className="font-semibold text-[var(--text)]">Can it skip something important?</h3>
+            <h3 className="font-semibold text-[var(--text)]">Can I export deadlines or import my syllabus?</h3>
             <p className="text-sm text-[var(--muted)]">
-              The app only suggests skipping low-impact tasks that nothing depends on when your week is full, and you always decide.
+              Yes — paste your semester syllabus dates in bulk to add tasks in seconds, and export any plan as an RFC 5545 <code className="text-xs">.ics</code> file for Google or Apple Calendar.
             </p>
           </div>
           <div className="card p-5 space-y-1.5">
-            <h3 className="font-semibold text-[var(--text)]">Do I need an account?</h3>
+            <h3 className="font-semibold text-[var(--text)]">Do I need an account or paid plan?</h3>
             <p className="text-sm text-[var(--muted)]">
-              No — you can jump straight in as a guest, or{" "}
+              No paid plan needed — all features are free. Start as a guest, or{" "}
               <Link href="/login" className="text-[var(--primary)] hover:underline">
                 sign in / create a profile
               </Link>{" "}
-              to personalise your dashboard and auto-fill your email for daily Zapier reminders.
+              for cloud sync, browser study alerts, and daily 8 AM email digests.
             </p>
           </div>
         </div>

@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import {
   Clock,
   Cloud,
+  ChevronDown,
   Mail,
   Lock,
   User,
@@ -21,6 +22,7 @@ import {
   KeyRound,
   ShieldCheck,
   ListTodo,
+  Timer,
   Trash2,
 } from "lucide-react";
 import { useApp } from "@/lib/context";
@@ -166,54 +168,77 @@ function DobSelectRow({
 
   return (
     <div className="grid grid-cols-3 gap-2">
-      <select
-        id={`${idPrefix}-day`}
-        aria-label="Birth day"
-        value={d}
-        onChange={(e) => updatePart({ y, m, d: e.target.value })}
-        className="input px-2.5 text-sm"
-      >
-        <option value="">Day</option>
-        {Array.from({ length: maxDays }, (_, idx) => {
-          const val = String(idx + 1).padStart(2, "0");
-          return (
-            <option key={val} value={val}>
-              {idx + 1}
+      <div className="relative">
+        <select
+          id={`${idPrefix}-day`}
+          aria-label="Birth day"
+          value={d}
+          onChange={(e) => updatePart({ y, m, d: e.target.value })}
+          className="input appearance-none pr-8 pl-3 text-sm cursor-pointer"
+        >
+          <option value="">Day</option>
+          {Array.from({ length: maxDays }, (_, idx) => {
+            const val = String(idx + 1).padStart(2, "0");
+            return (
+              <option key={val} value={val}>
+                {idx + 1}
+              </option>
+            );
+          })}
+        </select>
+        <ChevronDown
+          size={14}
+          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+          aria-hidden="true"
+        />
+      </div>
+
+      <div className="relative">
+        <select
+          id={`${idPrefix}-month`}
+          aria-label="Birth month"
+          value={m}
+          onChange={(e) => updatePart({ y, m: e.target.value, d })}
+          className="input appearance-none pr-8 pl-3 text-sm cursor-pointer"
+        >
+          <option value="">Month</option>
+          {MONTH_NAMES.map((label, idx) => {
+            const val = String(idx + 1).padStart(2, "0");
+            return (
+              <option key={val} value={val}>
+                {label}
+              </option>
+            );
+          })}
+        </select>
+        <ChevronDown
+          size={14}
+          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+          aria-hidden="true"
+        />
+      </div>
+
+      <div className="relative">
+        <select
+          id={`${idPrefix}-year`}
+          aria-label="Birth year"
+          value={y}
+          onChange={(e) => updatePart({ y: e.target.value, m, d })}
+          className="input appearance-none pr-8 pl-3 text-sm cursor-pointer"
+        >
+          <option value="">Year</option>
+          {years.map((yr) => (
+            <option key={yr} value={String(yr)}>
+              {yr}
             </option>
-          );
-        })}
-      </select>
-      <select
-        id={`${idPrefix}-month`}
-        aria-label="Birth month"
-        value={m}
-        onChange={(e) => updatePart({ y, m: e.target.value, d })}
-        className="input px-2.5 text-sm"
-      >
-        <option value="">Month</option>
-        {MONTH_NAMES.map((label, idx) => {
-          const val = String(idx + 1).padStart(2, "0");
-          return (
-            <option key={val} value={val}>
-              {label}
-            </option>
-          );
-        })}
-      </select>
-      <select
-        id={`${idPrefix}-year`}
-        aria-label="Birth year"
-        value={y}
-        onChange={(e) => updatePart({ y: e.target.value, m, d })}
-        className="input px-2.5 text-sm"
-      >
-        <option value="">Year</option>
-        {years.map((yr) => (
-          <option key={yr} value={String(yr)}>
-            {yr}
-          </option>
-        ))}
-      </select>
+          ))}
+        </select>
+        <ChevronDown
+          size={14}
+          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+          aria-hidden="true"
+        />
+      </div>
     </div>
   );
 }
@@ -226,7 +251,11 @@ function GenderPillGroup({
   onChange: (g: Gender) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Gender">
+    <div
+      className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--bg)] border border-[var(--border)]"
+      role="group"
+      aria-label="Gender"
+    >
       {GENDER_OPTIONS.map((opt) => {
         const selected = value === opt.value;
         return (
@@ -236,10 +265,10 @@ function GenderPillGroup({
             aria-pressed={selected}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "min-h-[40px] px-3.5 rounded-xl border text-xs sm:text-sm font-medium transition-all focus-ring",
+              "min-h-[38px] px-2 rounded-lg text-xs font-medium transition-all focus-ring whitespace-nowrap text-center",
               selected
-                ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)] shadow-sm"
-                : "bg-[var(--bg)] text-[var(--text)] border-[var(--border)] hover:border-[var(--primary)]/50"
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
+                : "text-[var(--muted)] hover:text-[var(--text)]"
             )}
           >
             {opt.label}
@@ -1313,35 +1342,88 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="max-w-[460px] mx-auto px-4 py-10 md:py-14 space-y-6">
-      <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
-          <Clock size={14} aria-hidden="true" />
-          {cloudEnabled ? "Cloud-synced student workspace" : "Student workspace"}
-        </div>
-        <h1 className="text-[28px] leading-[34px] font-bold text-[var(--text)]">
-          {mode === "signin"
-            ? "Welcome back"
-            : mode === "signup"
-            ? signupChallenge
-              ? "Verify your email"
-              : "Create your account"
-            : "Reset your password"}
-        </h1>
-        <p className="text-sm text-[var(--muted)]">
-          {mode === "signin"
-            ? cloudEnabled
-              ? "Sign in to sync your deadlines, study schedule, and focus hours across devices."
-              : "Sign in to open your study planner and enable daily focus plan emails."
-            : mode === "signup"
-            ? signupChallenge
-              ? "Enter the 6-digit verification code sent to your inbox."
-              : "Set up your profile in seconds — we'll send a quick 6-digit email verification code."
-            : "Verify your email to choose a new password."}
-        </p>
-      </div>
+    <div className="max-w-[940px] mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-10">
+      <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 lg:gap-8 items-start">
+        {/* Left Editorial Brand Column (Desktop) */}
+        <aside className="hidden lg:flex flex-col justify-between card p-7 space-y-6 lg:sticky lg:top-24">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
+              {cloudEnabled ? <Cloud size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
+              {cloudEnabled ? "Cloud-synced workspace" : "Student workspace"}
+            </div>
+            <h2 className="text-2xl leading-tight font-bold text-[var(--text)]">
+              Focus on what matters. Skip the overwhelm.
+            </h2>
+            <p className="text-sm text-[var(--muted)] leading-relaxed">
+              Keep every deadline, study limit, and focus session synced cleanly so you always know what deserves your next hour.
+            </p>
+          </div>
 
-      <div className="card p-6 sm:p-7 space-y-5">
+          <ul className="space-y-4 pt-2 border-t border-[var(--border)] text-sm">
+            <li className="flex items-start gap-3">
+              <span className="w-8 h-8 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center shrink-0 mt-0.5">
+                <Cloud size={15} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="font-semibold text-[var(--text)] text-xs uppercase tracking-wide">Multi-device sync</p>
+                <p className="text-xs text-[var(--muted)] mt-0.5">Plan on your laptop and check off tasks on your phone seamlessly.</p>
+              </div>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="w-8 h-8 rounded-lg bg-[var(--skip-bg)] text-[var(--skip)] flex items-center justify-center shrink-0 mt-0.5">
+                <Timer size={15} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="font-semibold text-[var(--text)] text-xs uppercase tracking-wide">Focus timer &amp; streak</p>
+                <p className="text-xs text-[var(--muted)] mt-0.5">25m &amp; 50m study sessions auto-log into today&apos;s study meter.</p>
+              </div>
+            </li>
+            <li className="flex items-start gap-3">
+              <span className="w-8 h-8 rounded-lg bg-[var(--later-bg)] text-[var(--later)] flex items-center justify-center shrink-0 mt-0.5">
+                <ShieldCheck size={15} aria-hidden="true" />
+              </span>
+              <div>
+                <p className="font-semibold text-[var(--text)] text-xs uppercase tracking-wide">Private &amp; isolated</p>
+                <p className="text-xs text-[var(--muted)] mt-0.5">Row Level Security &amp; email OTP verification protect your schedule.</p>
+              </div>
+            </li>
+          </ul>
+
+          <p className="text-[11px] text-[var(--muted)] pt-3 border-t border-[var(--border)]">
+            Free for students · Export full JSON or .ics calendars anytime.
+          </p>
+        </aside>
+
+        {/* Right Auth Card */}
+        <div className="w-full max-w-[460px] mx-auto lg:max-w-none space-y-4">
+          <div className="text-center lg:text-left space-y-1.5">
+            <div className="inline-flex lg:hidden items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
+              {cloudEnabled ? <Cloud size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
+              {cloudEnabled ? "Cloud-synced workspace" : "Student workspace"}
+            </div>
+            <h1 className="text-2xl sm:text-[26px] leading-tight font-bold text-[var(--text)]">
+              {mode === "signin"
+                ? "Welcome back"
+                : mode === "signup"
+                ? signupChallenge
+                  ? "Verify your email"
+                  : "Create your account"
+                : "Reset your password"}
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--muted)]">
+              {mode === "signin"
+                ? cloudEnabled
+                  ? "Sign in to sync your deadlines, capacity schedule, and focus hours."
+                  : "Sign in to open your study planner and enable daily focus plan emails."
+                : mode === "signup"
+                ? signupChallenge
+                  ? "Enter the 6-digit verification code sent to your inbox."
+                  : "Quick setup with 6-digit email verification."
+                : "Verify your email to choose a new password."}
+            </p>
+          </div>
+
+          <div className="card p-5 sm:p-6 space-y-4">
         {mode === "signup" && signupChallenge ? (
           <OtpStepForm
             stepLabel="Step 2 of 2 · Verify email to finish account"
@@ -1778,9 +1860,13 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <p className="text-xs text-center text-[var(--muted)] px-2">
-        Your data is stored privately on this device only (PBKDF2-SHA256 · per-user isolation · 8h session expiry · 5-attempt lockout). No passwords or tasks ever leave your browser.
+      <p className="text-[11px] text-center lg:text-left text-[var(--muted)] px-1">
+        {cloudEnabled
+          ? "Secured with Supabase Auth, Postgres Row Level Security, and 6-digit email verification."
+          : "Your data is stored privately on this device only (PBKDF2-SHA256 · per-user isolation · 8h session expiry)."}
       </p>
+        </div>
+      </div>
     </div>
   );
 }

@@ -170,7 +170,7 @@ export function getSessionUser(): UserProfile | null {
   }
 }
 
-function saveSessionUser(user: UserProfile): void {
+export function saveSessionUser(user: UserProfile): void {
   try {
     const session: StoredSession = {
       user,
@@ -203,7 +203,7 @@ const VALID_GENDERS = new Set<Gender>([
   "prefer_not_to_say",
 ]);
 
-function normalizeGender(raw?: string): Gender {
+export function normalizeGender(raw?: string): Gender {
   const val = (raw ?? "").trim() as Gender;
   return VALID_GENDERS.has(val) ? val : "";
 }

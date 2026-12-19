@@ -150,64 +150,48 @@ export function stripSecretSettings(settings: Settings): Omit<Settings, "verifie
   return safeSettings;
 }
 
-/** Validates and normalizes an exported ChronoTriage JSON backup (`chronotriage-backup.json` or `chronotriage-account-data.json`). */
-export function parseBackupImport(
-  rawJson: string
-): { ok: true; state: AppState; importedTasks: number } | { ok: false; error: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch {
-    return { ok: false, error: "File is not valid JSON." };
-  }
+/** Sanitizes an untrusted task payload, returning null if required fields are invalid. */
+export function sanitizeTask(raw: unknown): Task | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const t = raw as Record<string, unknown>;
+  const title = typeof t.title === "string" ? t.title.trim().slice(0, 80) : "";
+  const dueDate = typeof t.dueDate === "string" ? t.dueDate.trim() : "";
+  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return null;
 
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { ok: false, error: "Backup file format is invalid." };
-  }
-
-  const obj = parsed as Record<string, unknown>;
-  if (!Array.isArray(obj.tasks) || !obj.settings || typeof obj.settings !== "object") {
-    return { ok: false, error: "Backup file must include tasks and settings." };
-  }
-
-  const sanitizedTasks: Task[] = [];
-  for (const item of obj.tasks.slice(0, 500)) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const t = item as Record<string, unknown>;
-    const title = typeof t.title === "string" ? t.title.trim().slice(0, 80) : "";
-    const dueDate = typeof t.dueDate === "string" ? t.dueDate.trim() : "";
-    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) continue;
-
-    const status = typeof t.status === "string" && VALID_STATUSES.has(t.status as Status)
+  const status =
+    typeof t.status === "string" && VALID_STATUSES.has(t.status as Status)
       ? (t.status as Status)
       : "todo";
-    const userOverride =
-      typeof t.userOverride === "string" && VALID_CATEGORIES.has(t.userOverride as Category)
-        ? (t.userOverride as Category)
-        : null;
+  const userOverride =
+    typeof t.userOverride === "string" && VALID_CATEGORIES.has(t.userOverride as Category)
+      ? (t.userOverride as Category)
+      : null;
 
-    sanitizedTasks.push({
-      id: typeof t.id === "string" && t.id.trim() ? t.id.trim() : crypto.randomUUID(),
-      title,
-      course: typeof t.course === "string" ? t.course.trim().slice(0, 40) : "",
-      dueDate,
-      estimatedHours: clampNumber(t.estimatedHours, 0.5, 40, 1),
-      importance: Math.round(clampNumber(t.importance, 1, 10, 5)),
-      status,
-      dependsOn: Array.isArray(t.dependsOn)
-        ? t.dependsOn.filter((d): d is string => typeof d === "string").slice(0, 20)
-        : [],
-      notes: typeof t.notes === "string" ? t.notes.slice(0, 500) : "",
-      userOverride,
-      createdAt:
-        typeof t.createdAt === "string" && t.createdAt.trim()
-          ? t.createdAt
-          : new Date().toISOString(),
-    });
-  }
+  return {
+    id: typeof t.id === "string" && t.id.trim() ? t.id.trim() : crypto.randomUUID(),
+    title,
+    course: typeof t.course === "string" ? t.course.trim().slice(0, 40) : "",
+    dueDate,
+    estimatedHours: clampNumber(t.estimatedHours, 0.5, 40, 1),
+    importance: Math.round(clampNumber(t.importance, 1, 10, 5)),
+    status,
+    dependsOn: Array.isArray(t.dependsOn)
+      ? t.dependsOn.filter((d): d is string => typeof d === "string").slice(0, 20)
+      : [],
+    notes: typeof t.notes === "string" ? t.notes.slice(0, 500) : "",
+    userOverride,
+    createdAt:
+      typeof t.createdAt === "string" && t.createdAt.trim()
+        ? t.createdAt
+        : new Date().toISOString(),
+  };
+}
 
-  const rawSettings = obj.settings as Record<string, unknown>;
+/** Sanitizes an untrusted settings object into a valid Settings structure. */
+export function sanitizeSettings(raw: unknown): Settings {
   const defaults = defaultSettings();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return defaults;
+  const rawSettings = raw as Record<string, unknown>;
 
   const weeklyOverrides: Record<string, WeekCapacityOverride> = {};
   if (rawSettings.weeklyOverrides && typeof rawSettings.weeklyOverrides === "object") {
@@ -237,7 +221,7 @@ export function parseBackupImport(
     }
   }
 
-  const settings: Settings = {
+  return {
     weeklyCapacityHours: clampNumber(
       rawSettings.weeklyCapacityHours,
       1,
@@ -269,6 +253,35 @@ export function parseBackupImport(
         ? (rawSettings.theme as Settings["theme"])
         : defaults.theme,
   };
+}
+
+/** Validates and normalizes an exported ChronoTriage JSON backup (`chronotriage-backup.json` or `chronotriage-account-data.json`). */
+export function parseBackupImport(
+  rawJson: string
+): { ok: true; state: AppState; importedTasks: number } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: "File is not valid JSON." };
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "Backup file format is invalid." };
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  if (!Array.isArray(obj.tasks) || !obj.settings || typeof obj.settings !== "object") {
+    return { ok: false, error: "Backup file must include tasks and settings." };
+  }
+
+  const sanitizedTasks: Task[] = [];
+  for (const item of obj.tasks.slice(0, 500)) {
+    const task = sanitizeTask(item);
+    if (task) sanitizedTasks.push(task);
+  }
+
+  const settings = sanitizeSettings(obj.settings);
 
   return {
     ok: true,

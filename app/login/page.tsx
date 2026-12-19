@@ -2,11 +2,12 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Clock,
+  Cloud,
   Mail,
   Lock,
   User,
@@ -31,11 +32,11 @@ import {
   validateGender,
   hasAccount,
   resetAccountPassword,
-  changeAccountPassword,
-  verifyAccountPassword,
   GENDER_LABELS,
   type Gender,
 } from "@/lib/auth";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { supabaseSendPasswordReset } from "@/lib/supabase/auth";
 import { currentWeekHours, getWeekCapacity, isOpen } from "@/lib/triage";
 import { buildAccountExportJson } from "@/lib/storage";
 import { postVerifyOtp } from "@/lib/verifyClient";
@@ -107,10 +108,28 @@ function PasswordStrengthMeter({ password }: { password: string }) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, state, triageResults, today, login, register, updateProfile, deleteAccount, logout, isLoaded } = useApp();
+  const {
+    user,
+    state,
+    triageResults,
+    today,
+    cloudEnabled,
+    syncStatus,
+    needsEmailConfirmation,
+    login,
+    register,
+    updateProfile,
+    changePassword,
+    verifyPassword,
+    deleteAccount,
+    logout,
+    isLoaded,
+  } = useApp();
   const { showToast } = useToast();
 
   const [mode, setMode] = useState<AuthMode>("signin");
+  const [recoveryLinkSent, setRecoveryLinkSent] = useState(false);
+  const [cloudRecoveryReady, setCloudRecoveryReady] = useState(false);
   const [name, setName] = useState("");
   const [dob, setDob] = useState("");
   const [gender, setGender] = useState<Gender>("");
@@ -160,6 +179,27 @@ export default function LoginPage() {
 
   const todayIso = today ? today.toISOString().slice(0, 10) : undefined;
 
+  // Listen for Supabase PASSWORD_RECOVERY email link redirect
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    const { data: sub } = client.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setCloudRecoveryReady(true);
+        setMode("reset");
+        setResetVerified(true);
+        if (session?.user?.email) {
+          setEmail(session.user.email);
+        }
+      }
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [cloudEnabled]);
+
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setError(null);
@@ -167,6 +207,8 @@ export default function LoginPage() {
     setSignupOtp("");
     setResetChallenge(null);
     setResetVerified(false);
+    setRecoveryLinkSent(false);
+    setCloudRecoveryReady(false);
     setOtpCode("");
     setNewPassword("");
     setConfirmNewPassword("");
@@ -183,7 +225,7 @@ export default function LoginPage() {
       setError("Please enter a valid email address.");
       return;
     }
-    if (hasAccount(normalized)) {
+    if (!cloudEnabled && hasAccount(normalized)) {
       setError("An account with this email already exists. Try signing in.");
       return;
     }
@@ -320,6 +362,23 @@ export default function LoginPage() {
       setError("Please enter a valid email address.");
       return;
     }
+
+    if (cloudEnabled) {
+      setSubmitting(true);
+      try {
+        const res = await supabaseSendPasswordReset(normalized);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        setRecoveryLinkSent(true);
+        showToast(`Password recovery link sent to ${normalized}.`);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!hasAccount(normalized)) {
       setError("No account found with this email in this browser.");
       return;
@@ -404,6 +463,23 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const normalized = email.trim().toLowerCase();
+      if (cloudRecoveryReady && cloudEnabled) {
+        const client = getSupabaseClient();
+        if (!client) {
+          setError("Supabase is not configured.");
+          return;
+        }
+        const { error: updErr } = await client.auth.updateUser({ password: newPassword });
+        if (updErr) {
+          setError(updErr.message);
+          return;
+        }
+        setCloudRecoveryReady(false);
+        showToast("Password updated! You are now signed in.");
+        router.push("/app");
+        return;
+      }
+
       const resetRes = await resetAccountPassword({
         email: normalized,
         newPassword,
@@ -433,11 +509,7 @@ export default function LoginPage() {
 
     setChangingPw(true);
     try {
-      const res = await changeAccountPassword({
-        email: user.email,
-        currentPassword: currPw,
-        newPassword: nextPw,
-      });
+      const res = await changePassword(currPw, nextPw);
       if (!res.ok) {
         setChangeErr(res.error);
         return;
@@ -475,10 +547,10 @@ export default function LoginPage() {
     const formattedDob = user.dob ? formatDate(user.dob) : "Not added";
     const memberSince = user.createdAt ? formatDate(user.createdAt.slice(0, 10)) : "Today";
 
-    const handleSaveProfile = (e: React.FormEvent) => {
+    const handleSaveProfile = async (e: React.FormEvent) => {
       e.preventDefault();
       setEditErr(null);
-      const res = updateProfile({ name: editName, dob: editDob, gender: editGender });
+      const res = await updateProfile({ name: editName, dob: editDob, gender: editGender });
       if (!res.ok) {
         setEditErr(res.error);
         return;
@@ -491,10 +563,7 @@ export default function LoginPage() {
       setDeleteErr(null);
       setDeleting(true);
       try {
-        const pwCheck = await verifyAccountPassword({
-          email: user.email,
-          password: deletePw,
-        });
+        const pwCheck = await verifyPassword(deletePw);
         if (!pwCheck.ok) {
           setDeleteErr(pwCheck.error);
           return;
@@ -653,10 +722,24 @@ export default function LoginPage() {
                 <div className="min-w-0 space-y-1">
                   <h2 className="text-lg font-bold text-[var(--text)] truncate">{user.name}</h2>
                   <p className="text-xs text-[var(--muted)] truncate">{user.email}</p>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--skip-bg)] text-[var(--skip)]">
-                    <CheckCircle2 size={11} aria-hidden="true" />
-                    Active session
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--skip-bg)] text-[var(--skip)]">
+                      <CheckCircle2 size={11} aria-hidden="true" />
+                      Active session
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--primary)]/10 text-[var(--primary)]">
+                      <Cloud size={11} aria-hidden="true" />
+                      {cloudEnabled
+                        ? needsEmailConfirmation
+                          ? "Verify email to sync"
+                          : syncStatus === "syncing"
+                          ? "Syncing..."
+                          : syncStatus === "error"
+                          ? "Sync retry pending"
+                          : "Cloud synced"
+                        : "Local storage"}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -1367,65 +1450,95 @@ export default function LoginPage() {
               </button>
             </form>
           </>
-        ) : !resetChallenge ? (
-          <form onSubmit={handleSendResetCode} noValidate className="space-y-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-              Step 1 of 3 · Verify email address
-            </p>
-            <div className="space-y-1">
-              <label htmlFor="reset-email" className="label">
-                Registered email address
-              </label>
-              <div className="relative">
-                <Mail
-                  size={16}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="reset-email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@college.edu"
-                  className="input pl-9"
-                  required
-                />
+        ) : !resetChallenge && !cloudRecoveryReady ? (
+          recoveryLinkSent ? (
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-[var(--skip-bg)]/60 border border-[var(--skip)]/25 space-y-1.5 text-sm text-[var(--text)]">
+                <p className="font-semibold text-[var(--skip)] flex items-center gap-1.5">
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  Recovery email sent
+                </p>
+                <p className="text-xs text-[var(--muted)]">
+                  Open the password reset link sent to <strong>{email.trim().toLowerCase()}</strong> to choose a new password.
+                </p>
               </div>
-              <p className="text-xs text-[var(--muted)]">
-                We&apos;ll send a 6-digit verification code to confirm this account belongs to you.
-              </p>
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+              <button
+                type="button"
+                onClick={() => switchMode("signin")}
+                className="btn-secondary w-full gap-1.5 text-sm"
               >
-                <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-                <span>{error}</span>
+                <ArrowLeft size={15} aria-hidden="true" />
+                Back to sign in
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSendResetCode} noValidate className="space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
+                {cloudEnabled ? "Password recovery" : "Step 1 of 3 · Verify email address"}
               </p>
-            )}
+              <div className="space-y-1">
+                <label htmlFor="reset-email" className="label">
+                  Registered email address
+                </label>
+                <div className="relative">
+                  <Mail
+                    size={16}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reset-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@college.edu"
+                    className="input pl-9"
+                    required
+                  />
+                </div>
+                <p className="text-xs text-[var(--muted)]">
+                  {cloudEnabled
+                    ? "We'll email a secure password recovery link to reset your account password."
+                    : "We'll send a 6-digit verification code to confirm this account belongs to you."}
+                </p>
+              </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn-primary w-full gap-2"
-            >
-              <ShieldCheck size={16} aria-hidden="true" />
-              {submitting ? "Sending code…" : "Send reset code"}
-            </button>
+              {error && (
+                <p
+                  role="alert"
+                  className="text-xs text-[var(--must)] bg-[var(--must-bg)] border border-[var(--must)]/30 rounded-lg px-3 py-2 flex items-center gap-2"
+                >
+                  <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
+                </p>
+              )}
 
-            <button
-              type="button"
-              onClick={() => switchMode("signin")}
-              className="btn-secondary w-full gap-1.5 text-sm"
-            >
-              <ArrowLeft size={15} aria-hidden="true" />
-              Back to sign in
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-primary w-full gap-2"
+              >
+                <ShieldCheck size={16} aria-hidden="true" />
+                {submitting
+                  ? cloudEnabled
+                    ? "Sending recovery link…"
+                    : "Sending code…"
+                  : cloudEnabled
+                  ? "Send recovery link"
+                  : "Send reset code"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchMode("signin")}
+                className="btn-secondary w-full gap-1.5 text-sm"
+              >
+                <ArrowLeft size={15} aria-hidden="true" />
+                Back to sign in
+              </button>
+            </form>
+          )
         ) : !resetVerified ? (
           <OtpStepForm
             stepLabel="Step 2 of 3 · Verify OTP"

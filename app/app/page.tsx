@@ -5,7 +5,7 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Plus, Sparkles, Timer } from "lucide-react";
+import { Plus, Sparkles, Timer, FileSpreadsheet } from "lucide-react";
 import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useFocusTimer } from "@/lib/focusContext";
@@ -29,6 +29,7 @@ import EmptyState from "@/components/EmptyState";
 import ReminderButton from "@/components/ReminderButton";
 import BriefingPlayer from "@/components/BriefingPlayer";
 import TaskModal from "@/components/TaskModal";
+import BulkImportModal from "@/components/BulkImportModal";
 
 const CATEGORY_ORDER: Record<Category, number> = { must: 0, later: 1, skip: 2 };
 
@@ -39,6 +40,7 @@ export default function DashboardPage() {
   const [filter, setFilter] = useState<Category | "all">("all");
   const [editingTask, setEditingTask] = useState<Task | undefined>();
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const openTasks = useMemo(() => state.tasks.filter(isOpen), [state.tasks]);
 
@@ -171,6 +173,14 @@ export default function DashboardPage() {
               >
                 <Plus size={18} aria-hidden="true" />
                 Add your first task
+              </button>
+              <button
+                type="button"
+                onClick={() => setBulkOpen(true)}
+                className="btn-secondary gap-1.5"
+              >
+                <FileSpreadsheet size={16} aria-hidden="true" />
+                Paste syllabus
               </button>
               <button onClick={handleLoadDemo} className="btn-secondary gap-1.5">
                 <Sparkles size={16} aria-hidden="true" />
@@ -312,6 +322,8 @@ export default function DashboardPage() {
           setEditingTask(undefined);
         }}
       />
+
+      <BulkImportModal open={bulkOpen} onClose={() => setBulkOpen(false)} />
     </div>
   );
 }

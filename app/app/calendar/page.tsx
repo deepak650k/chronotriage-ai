@@ -3,14 +3,19 @@
 "use client";
 
 import { useState } from "react";
+import { CalendarArrowDown } from "lucide-react";
 import type { Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
+import { useToast } from "@/components/Toast";
+import { buildIcsCalendar, downloadIcsFile } from "@/lib/icsExport";
+import { isOpen } from "@/lib/triage";
 import CalendarGrid from "@/components/CalendarGrid";
 import DayPanel from "@/components/DayPanel";
 import TaskModal from "@/components/TaskModal";
 
 export default function CalendarPage() {
-  const { state, triageResults, updateSettings, isLoaded } = useApp();
+  const { state, triageResults, updateSettings, isLoaded, today } = useApp();
+  const { showToast } = useToast();
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalDate, setModalDate] = useState<string | undefined>();
@@ -44,9 +49,23 @@ export default function CalendarPage() {
     );
   }
 
+  const openCount = state.tasks.filter(isOpen).length;
+
+  const handleExportIcs = () => {
+    const ics = buildIcsCalendar({
+      tasks: state.tasks,
+      results: triageResults,
+      now: today ?? new Date(),
+    });
+    downloadIcsFile(ics);
+    showToast(
+      `Exported ${openCount} deadline${openCount === 1 ? "" : "s"} (.ics) — open in Google or Apple Calendar.`
+    );
+  };
+
   return (
     <div className="max-w-[1120px] mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-8 space-y-4 pb-24 sm:pb-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-[28px] leading-[34px] font-bold text-[var(--text)]">
             Calendar
@@ -55,6 +74,15 @@ export default function CalendarPage() {
             Click a task chip to inspect or update it. Click an empty day to add a deadline.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={handleExportIcs}
+          disabled={openCount === 0}
+          className="btn-secondary gap-1.5 text-sm self-start sm:self-auto disabled:opacity-40"
+        >
+          <CalendarArrowDown size={16} aria-hidden="true" />
+          Export .ics
+        </button>
       </div>
 
       <CalendarGrid

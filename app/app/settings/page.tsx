@@ -15,12 +15,14 @@ import {
   RefreshCw,
   CalendarRange,
   CalendarDays,
+  CalendarArrowDown,
   X,
 } from "lucide-react";
 import type { Settings, WeekCapacityOverride, WeekdayKey } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { buildIcsCalendar, downloadIcsFile } from "@/lib/icsExport";
 import { isReminderEmailVerified, parseBackupImport, stripSecretSettings } from "@/lib/storage";
 import {
   WEEKDAY_KEYS,
@@ -32,7 +34,18 @@ import {
 import { postVerifyOtp } from "@/lib/verifyClient";
 
 export default function SettingsPage() {
-  const { state, updateSettings, importBackup, loadDemo, reset, isLoaded, today, user } = useApp();
+  const {
+    state,
+    triageResults,
+    updateSettings,
+    importBackup,
+    loadDemo,
+    reset,
+    isLoaded,
+    today,
+    user,
+    cloudEnabled,
+  } = useApp();
   const { showToast } = useToast();
   const [formKey, setFormKey] = useState(0);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -116,7 +129,9 @@ export default function SettingsPage() {
           Data
         </h2>
         <p className="text-xs text-[var(--muted)]">
-          Your tasks and settings are stored only in this browser.
+          {cloudEnabled && user
+            ? "Your tasks and settings sync automatically to your Supabase cloud account and stay cached in this browser."
+            : "Your tasks and settings are stored only in this browser."}
         </p>
         <div className="flex flex-wrap gap-3">
           <button
@@ -154,6 +169,22 @@ export default function SettingsPage() {
           >
             <Download size={16} aria-hidden="true" />
             Export JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const ics = buildIcsCalendar({
+                tasks: state.tasks,
+                results: triageResults,
+                now: today,
+              });
+              downloadIcsFile(ics);
+              showToast("Downloaded chronotriage-deadlines.ics.");
+            }}
+            className="btn-secondary gap-1.5 text-sm"
+          >
+            <CalendarArrowDown size={16} aria-hidden="true" />
+            Export .ics Calendar
           </button>
           <input
             ref={importInputRef}

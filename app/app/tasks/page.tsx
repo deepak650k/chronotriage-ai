@@ -3,14 +3,16 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Search, Pencil, CheckCircle, RotateCcw, Trash2 } from "lucide-react";
+import { Search, Pencil, CheckCircle, RotateCcw, Trash2, FileSpreadsheet, CalendarArrowDown } from "lucide-react";
 import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import { isOpen } from "@/lib/triage";
+import { buildIcsCalendar, downloadIcsFile } from "@/lib/icsExport";
 import { formatDate, cn, coursePillClass, COURSE_TAGS } from "@/lib/utils";
 import CategoryBadge from "@/components/CategoryBadge";
 import TaskModal from "@/components/TaskModal";
+import BulkImportModal from "@/components/BulkImportModal";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
 const CATEGORY_LABELS: Record<Category, string> = {
@@ -30,6 +32,7 @@ export default function TasksPage() {
   const [sortBy, setSortBy] = useState<"dueDate" | "importance" | "score">("dueDate");
 
   const [editingTask, setEditingTask] = useState<Task | undefined>();
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [overrideTargetId, setOverrideTargetId] = useState<string | null>(null);
 
@@ -81,16 +84,46 @@ export default function TasksPage() {
     );
   }
 
+  const openCount = state.tasks.filter(isOpen).length;
+
   return (
     <div className="max-w-[1120px] mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-8 space-y-6 pb-24 sm:pb-10">
-      <div>
-        <h1 className="text-[28px] leading-[34px] font-bold text-[var(--text)]">
-          All tasks
-        </h1>
-        <p className="text-sm text-[var(--muted)]">
-          {state.tasks.length} total task{state.tasks.length !== 1 ? "s" : ""} ·{" "}
-          {Math.round(openHours * 10) / 10} open hours
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] leading-[34px] font-bold text-[var(--text)]">
+            All tasks
+          </h1>
+          <p className="text-sm text-[var(--muted)]">
+            {state.tasks.length} total task{state.tasks.length !== 1 ? "s" : ""} ·{" "}
+            {Math.round(openHours * 10) / 10} open hours
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setBulkOpen(true)}
+            className="btn-secondary gap-1.5 text-sm"
+          >
+            <FileSpreadsheet size={16} aria-hidden="true" />
+            Paste syllabus
+          </button>
+          <button
+            type="button"
+            disabled={openCount === 0}
+            onClick={() => {
+              const ics = buildIcsCalendar({
+                tasks: state.tasks,
+                results: triageResults,
+              });
+              downloadIcsFile(ics);
+              showToast(`Exported ${openCount} open deadline${openCount === 1 ? "" : "s"} (.ics).`);
+            }}
+            className="btn-secondary gap-1.5 text-sm disabled:opacity-40"
+          >
+            <CalendarArrowDown size={16} aria-hidden="true" />
+            Export .ics
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -412,6 +445,8 @@ export default function TasksPage() {
           setEditingTask(undefined);
         }}
       />
+
+      <BulkImportModal open={bulkOpen} onClose={() => setBulkOpen(false)} />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

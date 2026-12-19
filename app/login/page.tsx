@@ -49,61 +49,47 @@ type AuthMode = "signin" | "signup" | "reset";
 function PasswordStrengthMeter({ password }: { password: string }) {
   if (!password) return null;
   const checks = [
-    password.length >= 8,
-    /[A-Z]/.test(password),
-    /[a-z]/.test(password),
-    /[0-9]/.test(password),
-    /[^A-Za-z0-9]/.test(password),
+    { label: "8+ chars", ok: password.length >= 8 },
+    { label: "A–Z", ok: /[A-Z]/.test(password) },
+    { label: "a–z", ok: /[a-z]/.test(password) },
+    { label: "0–9", ok: /[0-9]/.test(password) },
+    { label: "Symbol", ok: /[^A-Za-z0-9]/.test(password) },
   ];
-  const passed = checks.filter(Boolean).length;
-  const labels = ["Weak", "Weak", "Fair", "Good", "Strong", "Very strong"];
-  const colors = [
-    "bg-red-500",
-    "bg-red-400",
-    "bg-yellow-400",
-    "bg-lime-400",
-    "bg-green-500",
-    "bg-green-600",
+  const passed = checks.filter((c) => c.ok).length;
+  const barColors = [
+    "bg-[var(--border)]",
+    "bg-[var(--must)]",
+    "bg-[var(--later)]",
+    "bg-[var(--later)]",
+    "bg-[var(--primary)]",
+    "bg-[var(--skip)]",
   ];
   return (
-    <div className="mt-1.5 space-y-1">
+    <div className="mt-1.5 space-y-1.5">
       <div className="flex gap-1">
-        {checks.map((ok, i) => (
+        {checks.map((c) => (
           <div
-            key={i}
+            key={c.label}
             className={cn(
               "h-1 flex-1 rounded-full transition-all",
-              ok ? colors[passed] : "bg-[var(--border)]"
+              c.ok ? barColors[passed] : "bg-[var(--border)]"
             )}
           />
         ))}
       </div>
-      <p
-        className={cn(
-          "text-xs font-medium",
-          passed <= 1
-            ? "text-red-500"
-            : passed <= 2
-            ? "text-yellow-500"
-            : passed <= 3
-            ? "text-lime-600"
-            : "text-green-600"
-        )}
-      >
-        {labels[passed]} —{" "}
-        {passed < 5
-          ? "add " +
-            [
-              !checks[0] && "8+ chars",
-              !checks[1] && "uppercase",
-              !checks[2] && "lowercase",
-              !checks[3] && "number",
-              !checks[4] && "symbol",
-            ]
-              .filter(Boolean)
-              .join(", ")
-          : "All requirements met ✓"}
-      </p>
+      <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px]">
+        {checks.map((c) => (
+          <span
+            key={c.label}
+            className={cn(
+              "transition-colors",
+              c.ok ? "text-[var(--skip)] font-medium" : "text-[var(--muted)]"
+            )}
+          >
+            {c.ok ? "✓" : "·"} {c.label}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1408,35 +1394,34 @@ export default function LoginPage() {
         </aside>
 
         {/* Right Auth Card */}
-        <div className="w-full max-w-[460px] mx-auto lg:max-w-none space-y-4">
-          <div className="text-center lg:text-left space-y-1.5">
-            <div className="inline-flex lg:hidden items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
-              {cloudEnabled ? <Cloud size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
-              {cloudEnabled ? "Cloud-synced workspace" : "Student workspace"}
+        <div className="w-full max-w-[490px] mx-auto lg:max-w-none space-y-3">
+          <div className="card p-6 sm:p-7 space-y-5">
+            <div className="space-y-1">
+              <div className="inline-flex lg:hidden items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 mb-1">
+                {cloudEnabled ? <Cloud size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}
+                {cloudEnabled ? "Cloud-synced workspace" : "Student workspace"}
+              </div>
+              <h1 className="text-xl sm:text-2xl leading-tight font-bold text-[var(--text)]">
+                {mode === "signin"
+                  ? "Welcome back"
+                  : mode === "signup"
+                  ? signupChallenge
+                    ? "Verify your email"
+                    : "Create your account"
+                  : "Reset your password"}
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--muted)]">
+                {mode === "signin"
+                  ? cloudEnabled
+                    ? "Sign in to sync your deadlines, capacity schedule, and focus hours."
+                    : "Sign in to open your study planner and enable daily focus plan emails."
+                  : mode === "signup"
+                  ? signupChallenge
+                    ? "Enter the 6-digit verification code sent to your inbox."
+                    : "Set up your student profile and verify your email in under a minute."
+                  : "Verify your email to choose a new password."}
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-[26px] leading-tight font-bold text-[var(--text)]">
-              {mode === "signin"
-                ? "Welcome back"
-                : mode === "signup"
-                ? signupChallenge
-                  ? "Verify your email"
-                  : "Create your account"
-                : "Reset your password"}
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--muted)]">
-              {mode === "signin"
-                ? cloudEnabled
-                  ? "Sign in to sync your deadlines, capacity schedule, and focus hours."
-                  : "Sign in to open your study planner and enable daily focus plan emails."
-                : mode === "signup"
-                ? signupChallenge
-                  ? "Enter the 6-digit verification code sent to your inbox."
-                  : "Quick setup with 6-digit email verification."
-                : "Verify your email to choose a new password."}
-            </p>
-          </div>
-
-          <div className="card p-5 sm:p-6 space-y-4">
         {mode === "signup" && signupChallenge ? (
           <OtpStepForm
             stepLabel="Step 2 of 2 · Verify email to finish account"
@@ -1471,9 +1456,9 @@ export default function LoginPage() {
                 aria-selected={mode === "signin"}
                 onClick={() => switchMode("signin")}
                 className={cn(
-                  "min-h-[40px] rounded-lg text-sm font-medium transition-colors focus-ring",
+                  "min-h-[38px] rounded-lg text-sm font-medium transition-colors focus-ring",
                   mode === "signin"
-                    ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                    ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
                     : "text-[var(--muted)] hover:text-[var(--text)]"
                 )}
               >
@@ -1485,9 +1470,9 @@ export default function LoginPage() {
                 aria-selected={mode === "signup"}
                 onClick={() => switchMode("signup")}
                 className={cn(
-                  "min-h-[40px] rounded-lg text-sm font-medium transition-colors focus-ring",
+                  "min-h-[38px] rounded-lg text-sm font-medium transition-colors focus-ring",
                   mode === "signup"
-                    ? "bg-[var(--primary)] text-[var(--primary-fg)]"
+                    ? "bg-[var(--primary)] text-[var(--primary-fg)] shadow-sm"
                     : "text-[var(--muted)] hover:text-[var(--text)]"
                 )}
               >
@@ -1497,11 +1482,14 @@ export default function LoginPage() {
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {mode === "signup" && (
-                <>
+                <div className="space-y-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Personal details
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div className="space-y-1">
                       <label htmlFor="auth-first-name" className="label text-xs sm:text-[13px]">
-                        First name <span className="text-[var(--must)]">*</span>
+                        First name
                       </label>
                       <input
                         id="auth-first-name"
@@ -1515,7 +1503,7 @@ export default function LoginPage() {
                     </div>
                     <div className="space-y-1">
                       <label htmlFor="auth-middle-name" className="label text-xs sm:text-[13px]">
-                        Middle name
+                        Middle <span className="font-normal text-[var(--muted)]">(opt.)</span>
                       </label>
                       <input
                         id="auth-middle-name"
@@ -1528,7 +1516,7 @@ export default function LoginPage() {
                     </div>
                     <div className="space-y-1">
                       <label htmlFor="auth-last-name" className="label text-xs sm:text-[13px]">
-                        Last name <span className="text-[var(--must)]">*</span>
+                        Last name
                       </label>
                       <input
                         id="auth-last-name"
@@ -1543,8 +1531,8 @@ export default function LoginPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label htmlFor="auth-dob-day" className="label">
-                      Date of birth <span className="text-[var(--must)]">*</span>
+                    <label htmlFor="auth-dob-day" className="label text-xs sm:text-[13px]">
+                      Date of birth
                     </label>
                     <DobSelectRow
                       idPrefix="auth-dob"
@@ -1555,103 +1543,104 @@ export default function LoginPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <span className="label">
-                      Gender <span className="text-[var(--must)]">*</span>
-                    </span>
+                    <span className="label text-xs sm:text-[13px]">Gender</span>
                     <GenderPillGroup value={gender} onChange={setGender} />
                   </div>
-                </>
+                </div>
               )}
 
-              <div className="space-y-1">
-                <label htmlFor="auth-email" className="label">
-                  Email address <span className="text-[var(--must)]">*</span>
-                </label>
-                <div className="relative">
-                  <Mail
-                    size={16}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="auth-email"
-                    type="email"
-                    autoComplete="off"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="input pl-9"
-                    required
-                  />
-                </div>
-              </div>
+              <div
+                className={cn(
+                  "space-y-3.5",
+                  mode === "signup" && "pt-4 border-t border-[var(--border)]"
+                )}
+              >
+                {mode === "signup" && (
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                    Account credentials
+                  </p>
+                )}
 
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="auth-password" className="label">
-                    Password <span className="text-[var(--must)]">*</span>
+                <div className="space-y-1">
+                  <label htmlFor="auth-email" className="label text-xs sm:text-[13px]">
+                    Email address
                   </label>
-                  {mode === "signin" && (
+                  <div className="relative">
+                    <Mail
+                      size={16}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="auth-email"
+                      type="email"
+                      autoComplete="off"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="input pl-9 text-sm"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="auth-password" className="label text-xs sm:text-[13px]">
+                      Password
+                    </label>
+                    {mode === "signin" && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode("reset")}
+                        className="text-xs font-medium text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Lock
+                      size={16}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="auth-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={mode === "signin" ? "Enter your password" : ""}
+                      className="input pl-9 pr-11 text-sm"
+                      required
+                    />
                     <button
                       type="button"
-                      onClick={() => switchMode("reset")}
-                      className="text-xs font-medium text-[var(--primary)] hover:underline focus-ring rounded px-1 py-0.5"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded-lg p-2"
                     >
-                      Forgot password?
+                      {showPassword ? (
+                        <EyeOff size={16} aria-hidden="true" />
+                      ) : (
+                        <Eye size={16} aria-hidden="true" />
+                      )}
                     </button>
-                  )}
+                  </div>
+                  {mode === "signup" && <PasswordStrengthMeter password={password} />}
                 </div>
-                <div className="relative">
-                  <Lock
-                    size={16}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="auth-password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === "signin" ? "Enter your password" : ""}
-                    className="input pl-9 pr-11"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded-lg p-2"
-                  >
-                    {showPassword ? (
-                      <EyeOff size={16} aria-hidden="true" />
-                    ) : (
-                      <Eye size={16} aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-                {mode === "signup" &&
-                  (password ? (
-                    <PasswordStrengthMeter password={password} />
-                  ) : (
-                    <p className="text-xs text-[var(--muted)]">
-                      Use 8+ characters with uppercase, lowercase, number, and symbol.
-                    </p>
-                  ))}
               </div>
 
               {/* Daily email opt-in */}
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] cursor-pointer hover:border-[var(--primary)]/40 transition-colors">
+              <label className="flex items-center gap-2.5 pt-0.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={useForReminders}
                   onChange={(e) => setUseForReminders(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-[var(--primary)] shrink-0"
+                  className="w-4 h-4 rounded accent-[var(--primary)] shrink-0"
                 />
-                <span className="text-xs text-[var(--text)] leading-relaxed">
-                  Send my daily focus plan to this email{" "}
-                  <span className="text-[var(--muted)]">
-                    (enables 1-click &ldquo;Email me today&apos;s plan&rdquo;).
-                  </span>
+                <span className="text-xs text-[var(--muted)]">
+                  Send me my daily focus plan via email
                 </span>
               </label>
 

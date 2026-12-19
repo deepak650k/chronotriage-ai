@@ -1286,10 +1286,9 @@ export default function LoginPage() {
                       <input
                         id="auth-name"
                         type="text"
-                        autoComplete="given-name"
+                        autoComplete="off"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. Aarav"
                         className="input pl-9"
                         required
                       />
@@ -1304,7 +1303,7 @@ export default function LoginPage() {
                       <input
                         id="auth-dob"
                         type="date"
-                        autoComplete="bday"
+                        autoComplete="off"
                         max={todayIso}
                         min="1900-01-01"
                         value={dob}
@@ -1348,10 +1347,9 @@ export default function LoginPage() {
                   <input
                     id="auth-email"
                     type="email"
-                    autoComplete="email"
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@college.edu"
                     className="input pl-9"
                     required
                   />
@@ -1489,10 +1487,9 @@ export default function LoginPage() {
                   <input
                     id="reset-email"
                     type="email"
-                    autoComplete="email"
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@college.edu"
                     className="input pl-9"
                     required
                   />

@@ -101,7 +101,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
 
   const [session, setSession] = useState<FocusSession>(IDLE_SESSION);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(0);
   const completingRef = useRef(false);
   const baseTitleRef = useRef<string | null>(null);
 

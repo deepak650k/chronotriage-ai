@@ -160,7 +160,7 @@ function DobSelectRow({
           aria-label="Birth day"
           value={d}
           onChange={(e) => updatePart({ y, m, d: e.target.value })}
-          className="input appearance-none pr-8 pl-3 text-sm cursor-pointer"
+          className="input input-select appearance-none pr-8 pl-3 text-sm cursor-pointer"
         >
           <option value="">Day</option>
           {Array.from({ length: maxDays }, (_, idx) => {
@@ -185,7 +185,7 @@ function DobSelectRow({
           aria-label="Birth month"
           value={m}
           onChange={(e) => updatePart({ y, m: e.target.value, d })}
-          className="input appearance-none pr-8 pl-3 text-sm cursor-pointer"
+          className="input input-select appearance-none pr-8 pl-3 text-sm cursor-pointer"
         >
           <option value="">Month</option>
           {MONTH_NAMES.map((label, idx) => {
@@ -210,7 +210,7 @@ function DobSelectRow({
           aria-label="Birth year"
           value={y}
           onChange={(e) => updatePart({ y: e.target.value, m, d })}
-          className="input appearance-none pr-8 pl-3 text-sm cursor-pointer"
+          className="input input-select appearance-none pr-8 pl-3 text-sm cursor-pointer"
         >
           <option value="">Year</option>
           {years.map((yr) => (
@@ -1341,10 +1341,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="max-w-[940px] mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-10">
+    <div className="max-w-[940px] mx-auto px-4 md:px-6 lg:px-8 py-4 md:py-7">
       <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 lg:gap-8 items-start">
         {/* Left Editorial Brand Column (Desktop) */}
-        <aside className="hidden lg:flex flex-col justify-between card p-7 space-y-6 lg:sticky lg:top-24">
+        <aside className="hidden lg:flex flex-col justify-between card p-6 space-y-5 lg:sticky lg:top-20">
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
               {cloudEnabled ? <Cloud size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
@@ -1394,8 +1394,8 @@ export default function LoginPage() {
         </aside>
 
         {/* Right Auth Card */}
-        <div className="w-full max-w-[490px] mx-auto lg:max-w-none space-y-3">
-          <div className="card p-6 sm:p-7 space-y-5">
+        <div className="w-full max-w-[490px] mx-auto lg:max-w-none space-y-2.5">
+          <div className="card p-5 sm:p-6 space-y-4">
             <div className="space-y-1">
               <div className="inline-flex lg:hidden items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 mb-1">
                 {cloudEnabled ? <Cloud size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}
@@ -1480,9 +1480,9 @@ export default function LoginPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
               {mode === "signup" && (
-                <div className="space-y-3.5">
+                <div className="space-y-2.5">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                     Personal details
                   </p>
@@ -1551,8 +1551,8 @@ export default function LoginPage() {
 
               <div
                 className={cn(
-                  "space-y-3.5",
-                  mode === "signup" && "pt-4 border-t border-[var(--border)]"
+                  "space-y-2.5",
+                  mode === "signup" && "pt-3 border-t border-[var(--border)]"
                 )}
               >
                 {mode === "signup" && (

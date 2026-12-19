@@ -166,6 +166,13 @@ h1, h2, h3, h4, .font-heading {
     transition: border-color 150ms ease-out;
   }
 
+  select.input-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: none;
+  }
+
   .input:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;

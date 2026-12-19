@@ -7,6 +7,7 @@ import { POST as postDeleted } from "./account/deleted/route";
 import { POST as postBriefing, GET as getBriefing } from "./briefing/route";
 import { POST as postChat } from "./chat/route";
 import { POST as postExplain } from "./explain/route";
+import { GET as getMorningDigest } from "./cron/morning-digest/route";
 import { createOtpChallenge, confirmOtpChallenge } from "@/lib/emailVerify";
 
 function issueVerifiedToken(email: string): string {
@@ -244,5 +245,27 @@ describe("API routes", () => {
     expect(explainRes.status).toBe(200);
     const explainJson = (await explainRes.json()) as { reason: string };
     expect(explainJson.reason).toBe("Due tomorrow and worth 6/10.");
+  });
+
+  it("blocks unauthorized requests to /api/cron/morning-digest and fails safely when unconfigured", async () => {
+    const unauth = await getMorningDigest(
+      new Request("https://chronotriage-ai.vercel.app/api/cron/morning-digest")
+    );
+    expect(unauth.status).toBe(401);
+
+    vi.stubEnv("CRON_SECRET", "test-cron-secret-123");
+    const wrongBearer = await getMorningDigest(
+      new Request("https://chronotriage-ai.vercel.app/api/cron/morning-digest", {
+        headers: { authorization: "Bearer wrong-secret" },
+      })
+    );
+    expect(wrongBearer.status).toBe(401);
+
+    const okAuthMissingKeys = await getMorningDigest(
+      new Request("https://chronotriage-ai.vercel.app/api/cron/morning-digest", {
+        headers: { authorization: "Bearer test-cron-secret-123" },
+      })
+    );
+    expect(okAuthMissingKeys.status).toBe(503);
   });
 });

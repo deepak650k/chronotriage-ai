@@ -16,12 +16,15 @@ import {
   CalendarRange,
   CalendarDays,
   CalendarArrowDown,
+  Smartphone,
+  Bell,
   X,
 } from "lucide-react";
 import type { Settings, WeekCapacityOverride, WeekdayKey } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { PwaInstallButton, usePwaInstall } from "@/components/PwaSupport";
 import { buildIcsCalendar, downloadIcsFile } from "@/lib/icsExport";
 import { isReminderEmailVerified, parseBackupImport, stripSecretSettings } from "@/lib/storage";
 import {
@@ -50,6 +53,24 @@ export default function SettingsPage() {
   const [formKey, setFormKey] = useState(0);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const { canInstall, isStandalone, isIosSafari } = usePwaInstall();
+
+  const handleBrowserNotify = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      showToast("Browser notifications are not supported on this device.");
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === "granted") {
+      new Notification("ChronoTriage AI", {
+        body: "Focus & deadline notifications are active on this device.",
+        icon: "/icon-192.png",
+      });
+      showToast("Test notification sent!");
+    } else {
+      showToast("Notifications are blocked — allow them in browser settings.");
+    }
+  };
 
   if (!isLoaded || !today) {
     return (
@@ -119,6 +140,54 @@ export default function SettingsPage() {
                 {theme}
               </button>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Install App & Daily Alerts */}
+      <section className="card p-5 space-y-4" aria-labelledby="pwa-digest-heading">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <h2 id="pwa-digest-heading" className="text-lg font-semibold text-[var(--text)] flex items-center gap-2">
+              <Smartphone size={18} className="text-[var(--primary)]" aria-hidden="true" />
+              App Install &amp; Daily Digest
+            </h2>
+            <p className="text-xs text-[var(--muted)] mt-0.5">
+              Use ChronoTriage like a native app on your phone/desktop and receive morning focus plans.
+            </p>
+          </div>
+          <PwaInstallButton className="btn-primary text-xs min-h-[38px] px-3 gap-1.5" />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-1">
+            <p className="font-semibold text-[var(--text)]">Home Screen App (PWA)</p>
+            <p className="text-[var(--muted)]">
+              {isStandalone
+                ? "Installed and running in standalone app mode."
+                : canInstall
+                ? "Click \"Install app\" above to add ChronoTriage to your home screen or dock."
+                : isIosSafari
+                ? "On iPhone/iPad Safari, tap Share → \"Add to Home Screen\"."
+                : "Available via your browser menu (Install app / Add to Home Screen)."}
+            </p>
+          </div>
+
+          <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-1.5">
+            <p className="font-semibold text-[var(--text)]">Morning Digest &amp; Device Alerts</p>
+            <p className="text-[var(--muted)]">
+              {state.settings.reminderEmail
+                ? `Saved reminder email (${state.settings.reminderEmail}) is opted in for 8:00 AM IST digest.`
+                : "Add and verify a reminder email above to receive daily morning focus emails."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleBrowserNotify()}
+              className="btn-secondary text-xs min-h-[34px] px-2.5 gap-1.5 mt-1"
+            >
+              <Bell size={13} aria-hidden="true" />
+              Enable browser notifications
+            </button>
           </div>
         </div>
       </section>

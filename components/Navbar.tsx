@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/context";
 import { useToast } from "./Toast";
 import TaskModal from "./TaskModal";
+import { PwaInstallButton } from "./PwaSupport";
 
 function usePrefersDark(): boolean {
   return useSyncExternalStore(
@@ -117,6 +118,7 @@ export default function Navbar() {
 
           {/* Theme toggle + Auth + Add task + hamburger */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <PwaInstallButton className="hidden lg:inline-flex btn-secondary text-xs min-h-[44px] px-2.5 gap-1.5" />
             {isLoaded && (
               <button
                 type="button"

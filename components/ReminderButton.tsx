@@ -9,7 +9,7 @@ import { Mail, ShieldAlert } from "lucide-react";
 import type { Task, TriageResult, Settings } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
-import { isOpen, currentWeekHours, getWeekCapacity } from "@/lib/triage";
+import { buildDailyDigestPayload } from "@/lib/digest";
 import { isReminderEmailVerified } from "@/lib/storage";
 import { format } from "date-fns";
 
@@ -30,31 +30,12 @@ export default function ReminderButton({ settings, tasks, results, today }: Prop
   const verified = isReminderEmailVerified(settings);
 
   const refDate = today ?? new Date();
-  const fallbackDueDate = format(refDate, "yyyy-MM-dd");
-  const openTasks = tasks.filter(isOpen);
-
-  const toReminderItem = (t: Task) => ({
-    title: t.title.slice(0, 80),
-    dueDate: t.dueDate.trim() ? t.dueDate.slice(0, 32) : fallbackDueDate,
-    reason: (results.get(t.id)?.reason ?? "").slice(0, 300),
+  const { mustDo, skipSuggestions, loadRatio } = buildDailyDigestPayload({
+    tasks,
+    settings,
+    results,
+    today: refDate,
   });
-
-  const mustDo = openTasks
-    .filter((t) => results.get(t.id)?.category === "must")
-    .slice(0, 20)
-    .map(toReminderItem);
-
-  const skipSuggestions = openTasks
-    .filter((t) => results.get(t.id)?.category === "skip")
-    .slice(0, 20)
-    .map(toReminderItem);
-
-  const weekHours = currentWeekHours(tasks, refDate);
-  const weekCapacity = getWeekCapacity(settings, refDate);
-  const loadRatio =
-    weekCapacity > 0
-      ? Math.min(weekHours / weekCapacity, 10)
-      : 0;
 
   // Button state derivation
   const isDisabled = noEmail || !verified || sending;

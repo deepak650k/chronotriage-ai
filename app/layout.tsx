@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
@@ -8,6 +8,7 @@ import { FocusProvider } from "@/lib/focusContext";
 import Navbar from "@/components/Navbar";
 import ChronoBot from "@/components/ChronoBot";
 import FocusTimerBar from "@/components/FocusTimerBar";
+import { PwaRegistrar } from "@/components/PwaSupport";
 import { Suspense } from "react";
 
 const spaceGrotesk = Space_Grotesk({
@@ -55,9 +56,26 @@ export const metadata: Metadata = {
     images: ["/og-image.png"],
   },
   icons: {
-    icon: "/favicon.svg",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
     shortcut: "/favicon.svg",
+    apple: "/apple-touch-icon.png",
   },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "ChronoTriage",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FAF9F6" },
+    { media: "(prefers-color-scheme: dark)", color: "#0D111D" },
+  ],
 };
 
 function isHttpsUrl(raw?: string): raw is string {
@@ -93,6 +111,7 @@ export default function RootLayout({
                 <Navbar />
               </Suspense>
               <main className="flex-1">{children}</main>
+              <PwaRegistrar />
               <FocusTimerBar />
               {!(botpressInject && botpressConfig) ? <ChronoBot /> : null}
             </FocusProvider>

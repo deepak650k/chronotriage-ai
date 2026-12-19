@@ -8,7 +8,6 @@ import { rowToSettings, rowToTask } from "@/lib/supabase/cloudSync";
 import { triage } from "@/lib/triage";
 import type { Task } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
 export const preferredRegion = "bom1";
 
 function safeTokenMatch(candidate: string, expected: string): boolean {

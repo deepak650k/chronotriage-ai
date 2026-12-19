@@ -5,9 +5,11 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
-import { Plus, Sparkles } from "lucide-react";
+import { Plus, Sparkles, Timer } from "lucide-react";
 import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
+import { useFocusTimer } from "@/lib/focusContext";
+import { computeStudyStreak } from "@/lib/focus";
 import { useToast } from "@/components/Toast";
 import {
   isOpen,
@@ -32,6 +34,7 @@ const CATEGORY_ORDER: Record<Category, number> = { must: 0, later: 1, skip: 2 };
 
 export default function DashboardPage() {
   const { state, triageResults, loadDemo, updateSettings, isLoaded, today, user } = useApp();
+  const { activeTaskId, startFocus } = useFocusTimer();
   const { showToast } = useToast();
   const [filter, setFilter] = useState<Category | "all">("all");
   const [editingTask, setEditingTask] = useState<Task | undefined>();
@@ -107,6 +110,7 @@ export default function DashboardPage() {
   const todayGoal = getDailyStudyHours(state.settings, today);
   const studiedToday = getLoggedStudyHours(state.settings, today);
   const plannedToday = currentDayPlannedHours(state.tasks, today);
+  const studyStreak = computeStudyStreak(state.settings.dailyLoggedHours, today);
 
   const handleAdjustStudied = (nextHours: number) => {
     const prevMap = state.settings.dailyLoggedHours ?? {};
@@ -192,6 +196,7 @@ export default function DashboardPage() {
               studiedHours={studiedToday}
               plannedTodayHours={plannedToday}
               dailyGoal={todayGoal}
+              streak={studyStreak}
               onAdjustStudied={handleAdjustStudied}
             />
           </div>
@@ -207,12 +212,24 @@ export default function DashboardPage() {
                   Focus on <span className="font-semibold">{topFocusTask.title}</span> (~{topFocusTask.estimatedHours} h) before anything else.
                 </p>
               </div>
-              <button
-                onClick={() => setEditingTask(topFocusTask)}
-                className="btn-secondary text-xs min-h-[38px] px-3 shrink-0 self-start sm:self-center"
-              >
-                Open task
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+                {activeTaskId !== topFocusTask.id && (
+                  <button
+                    type="button"
+                    onClick={() => startFocus(topFocusTask, 25)}
+                    className="btn-primary text-xs min-h-[38px] px-3 gap-1.5"
+                  >
+                    <Timer size={14} aria-hidden="true" />
+                    Start 25m focus
+                  </button>
+                )}
+                <button
+                  onClick={() => setEditingTask(topFocusTask)}
+                  className="btn-secondary text-xs min-h-[38px] px-3"
+                >
+                  Open task
+                </button>
+              </div>
             </div>
           ) : (
             <div className="card p-4 bg-[var(--skip-bg)]/50 border-[var(--skip)]/25">

@@ -3,9 +3,11 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle, Pencil, RotateCcw, Sparkles } from "lucide-react";
+import { CheckCircle, Pencil, RotateCcw, Sparkles, Timer } from "lucide-react";
 import type { Category, Task, TriageResult } from "@/lib/types";
 import { useApp } from "@/lib/context";
+import { useFocusTimer } from "@/lib/focusContext";
+import { FOCUS_PRESETS_MIN, formatTimerClock } from "@/lib/focus";
 import { useToast } from "@/components/Toast";
 import CategoryBadge from "./CategoryBadge";
 import { cn, formatDueText, formatDate, coursePillClass } from "@/lib/utils";
@@ -30,10 +32,13 @@ const CATEGORY_LABELS: Record<Category, string> = {
 
 export default function TaskCard({ task, result, onEdit }: Props) {
   const { dispatch } = useApp();
+  const { activeTaskId, status: timerStatus, remainingSeconds, startFocus } = useFocusTimer();
   const { showToast } = useToast();
   const [showOverride, setShowOverride] = useState(false);
+  const [showFocusPicker, setShowFocusPicker] = useState(false);
   const [rephrasedReason, setRephrasedReason] = useState<string | null>(null);
   const [rephrasing, setRephrasing] = useState(false);
+  const isFocusingThis = activeTaskId === task.id;
 
   const handleRephrase = async () => {
     setRephrasing(true);
@@ -138,6 +143,26 @@ export default function TaskCard({ task, result, onEdit }: Props) {
 
       {/* Actions */}
       <div className="flex flex-wrap gap-2 pt-1">
+        {isFocusingThis ? (
+          <span className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-lg bg-[var(--primary)]/15 border border-[var(--primary)]/40 text-xs font-semibold text-[var(--primary)] tabular-nums">
+            <Timer size={15} aria-hidden="true" />
+            {timerStatus === "paused" ? "Paused" : "Focusing"} {formatTimerClock(remainingSeconds)}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setShowFocusPicker((v) => !v);
+              setShowOverride(false);
+            }}
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 text-xs font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/15 transition-colors focus-ring"
+            aria-expanded={showFocusPicker}
+            aria-label={`Start focus timer for ${task.title}`}
+          >
+            <Timer size={15} aria-hidden="true" />
+            Start Focus
+          </button>
+        )}
         <button
           onClick={handleDone}
           className="btn-secondary text-xs min-h-[40px] px-3 gap-1.5"
@@ -147,7 +172,10 @@ export default function TaskCard({ task, result, onEdit }: Props) {
           Done
         </button>
         <button
-          onClick={() => setShowOverride((v) => !v)}
+          onClick={() => {
+            setShowOverride((v) => !v);
+            setShowFocusPicker(false);
+          }}
           className="btn-secondary text-xs min-h-[40px] px-3"
           aria-expanded={showOverride}
         >
@@ -180,6 +208,37 @@ export default function TaskCard({ task, result, onEdit }: Props) {
           </button>
         )}
       </div>
+
+      {/* Focus duration picker */}
+      {showFocusPicker && !isFocusingThis && (
+        <div
+          className="flex gap-2 flex-wrap pt-1"
+          role="group"
+          aria-label="Choose focus timer duration"
+        >
+          {FOCUS_PRESETS_MIN.map((mins) => (
+            <button
+              key={mins}
+              type="button"
+              onClick={() => {
+                startFocus(task, mins);
+                setShowFocusPicker(false);
+              }}
+              className="text-xs min-h-[40px] px-3 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)] font-semibold hover:bg-[var(--primary)]/20 transition-colors focus-ring inline-flex items-center gap-1.5"
+            >
+              <Timer size={14} aria-hidden="true" />
+              {mins}m {mins === 25 ? "Pomodoro" : "Deep work"}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setShowFocusPicker(false)}
+            className="text-xs min-h-[40px] px-3 text-[var(--muted)] hover:text-[var(--text)] focus-ring rounded-lg"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
 
       {/* Override picker */}
       {showOverride && (

@@ -4,8 +4,10 @@ import Script from "next/script";
 import "./globals.css";
 import { AppProvider } from "@/lib/context";
 import { ToastProvider } from "@/components/Toast";
+import { FocusProvider } from "@/lib/focusContext";
 import Navbar from "@/components/Navbar";
 import ChronoBot from "@/components/ChronoBot";
+import FocusTimerBar from "@/components/FocusTimerBar";
 import { Suspense } from "react";
 
 const spaceGrotesk = Space_Grotesk({
@@ -86,11 +88,14 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-[var(--bg)] text-[var(--text)]">
         <AppProvider>
           <ToastProvider>
-            <Suspense fallback={<div className="h-14 border-b border-[var(--border)] bg-[var(--surface)]" />}>
-              <Navbar />
-            </Suspense>
-            <main className="flex-1">{children}</main>
-            {!(botpressInject && botpressConfig) ? <ChronoBot /> : null}
+            <FocusProvider>
+              <Suspense fallback={<div className="h-14 border-b border-[var(--border)] bg-[var(--surface)]" />}>
+                <Navbar />
+              </Suspense>
+              <main className="flex-1">{children}</main>
+              <FocusTimerBar />
+              {!(botpressInject && botpressConfig) ? <ChronoBot /> : null}
+            </FocusProvider>
           </ToastProvider>
         </AppProvider>
 

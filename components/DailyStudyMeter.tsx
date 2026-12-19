@@ -3,11 +3,14 @@
 "use client";
 
 import Link from "next/link";
+import { Flame } from "lucide-react";
+import type { StudyStreakInfo } from "@/lib/focus";
 
 interface Props {
   studiedHours: number;
   plannedTodayHours: number;
   dailyGoal: number;
+  streak?: StudyStreakInfo;
   onAdjustStudied: (nextHours: number) => void;
 }
 
@@ -15,6 +18,7 @@ export default function DailyStudyMeter({
   studiedHours,
   plannedTodayHours,
   dailyGoal,
+  streak,
   onAdjustStudied,
 }: Props) {
   const roundedStudied = Math.round(studiedHours * 10) / 10;
@@ -48,7 +52,26 @@ export default function DailyStudyMeter({
     <div className="card p-4 space-y-2.5 flex flex-col justify-between">
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-sm text-[var(--muted)]">
-          <span>Today&apos;s study hours</span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span>Today&apos;s study hours</span>
+            {streak && streak.days > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                  streak.studiedToday
+                    ? "bg-[var(--must-bg)] text-[var(--must)]"
+                    : "bg-[var(--later-bg)] text-[var(--later)]"
+                }`}
+                title={
+                  streak.studiedToday
+                    ? `Active ${streak.days}-day study streak`
+                    : `${streak.days}-day streak — study today to keep it alive`
+                }
+              >
+                <Flame size={11} aria-hidden="true" />
+                {streak.days}d streak
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <span
               className={`font-semibold ${

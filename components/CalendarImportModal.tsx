@@ -643,13 +643,19 @@ export default function CalendarImportModal({
                 </div>
                 <div className="pt-1 space-y-1.5">
                   <p className="text-[11px] font-medium text-[var(--text)]">
-                    Or keep your calendar private — paste your <em>Secret address in iCal format</em>:
+                    Keep your calendar private — copy your <em>Secret address in iCal format</em>:
+                  </p>
+                  <p className="text-[11px] text-[var(--muted)]">
+                    In Settings: left sidebar → <strong>Settings for my calendars</strong> → click your name → scroll to <strong>Integrate calendar</strong> → copy <strong>Secret address in iCal format</strong> (ends in <code>basic.ics</code>).
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="url"
                       value={secretIcsInput}
-                      onChange={(e) => setSecretIcsInput(e.target.value)}
+                      onChange={(e) => {
+                        setSecretIcsInput(e.target.value);
+                        setErrorMsg("");
+                      }}
                       placeholder="https://calendar.google.com/calendar/ical/.../private-.../basic.ics"
                       aria-label="Secret Google iCal URL"
                       className="input flex-1 text-xs"

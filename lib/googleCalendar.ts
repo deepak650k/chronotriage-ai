@@ -40,6 +40,62 @@ export function buildGooglePublicIcsUrl(email: string): string {
   return `https://calendar.google.com/calendar/ical/${encodeURIComponent(email)}/public/basic.ics`;
 }
 
+/**
+ * Converts Google Calendar web/embed/shareable URLs (`?src=...` or `?cid=...`)
+ * into their public `.ics` feed URL, or flags Google Calendar UI/settings links.
+ */
+export function inspectGoogleCalendarUrl(url: URL): {
+  rewrittenUrl?: string;
+  inferredEmail?: string;
+  isGoogleWebUiUrl: boolean;
+} {
+  if (url.hostname.toLowerCase() !== "calendar.google.com") {
+    return { isGoogleWebUiUrl: false };
+  }
+  if (url.pathname.includes("/calendar/ical/") && url.pathname.endsWith(".ics")) {
+    return { isGoogleWebUiUrl: false };
+  }
+
+  const srcParam = url.searchParams.get("src");
+  if (srcParam) {
+    const email = parseAndValidateGmailAddress(srcParam);
+    if (email) {
+      return {
+        rewrittenUrl: buildGooglePublicIcsUrl(email),
+        inferredEmail: email,
+        isGoogleWebUiUrl: false,
+      };
+    }
+  }
+
+  const cidParam = url.searchParams.get("cid");
+  if (cidParam) {
+    const direct = parseAndValidateGmailAddress(cidParam);
+    if (direct) {
+      return {
+        rewrittenUrl: buildGooglePublicIcsUrl(direct),
+        inferredEmail: direct,
+        isGoogleWebUiUrl: false,
+      };
+    }
+    try {
+      const decoded = Buffer.from(cidParam, "base64").toString("utf8");
+      const decodedEmail = parseAndValidateGmailAddress(decoded);
+      if (decodedEmail) {
+        return {
+          rewrittenUrl: buildGooglePublicIcsUrl(decodedEmail),
+          inferredEmail: decodedEmail,
+          isGoogleWebUiUrl: false,
+        };
+      }
+    } catch {
+      // ignore invalid base64
+    }
+  }
+
+  return { isGoogleWebUiUrl: true };
+}
+
 export function isGoogleOAuthConfigured(): boolean {
   return Boolean(
     process.env.GOOGLE_CLIENT_ID?.trim() &&

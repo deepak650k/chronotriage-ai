@@ -11,6 +11,7 @@ import {
 } from "@/lib/calendarFeedUrl";
 import {
   buildGooglePublicIcsUrl,
+  inspectGoogleCalendarUrl,
   parseAndValidateGmailAddress,
 } from "@/lib/googleCalendar";
 
@@ -116,6 +117,20 @@ export async function POST(req: Request) {
   }
 
   let currentUrl = initialValidation.url;
+  const gcalCheck = inspectGoogleCalendarUrl(currentUrl);
+  if (gcalCheck.isGoogleWebUiUrl) {
+    return NextResponse.json(
+      {
+        error:
+          "That looks like a Google Calendar web page URL, not an .ics feed link. In Google Calendar Settings, click your name in the left sidebar → 'Integrate calendar' → copy 'Secret address in iCal format' (ends in basic.ics).",
+      },
+      { status: 400 }
+    );
+  }
+  if (gcalCheck.rewrittenUrl) {
+    currentUrl = new URL(gcalCheck.rewrittenUrl);
+    requestedGmail = requestedGmail ?? gcalCheck.inferredEmail ?? null;
+  }
 
   try {
     let response: Response | null = null;

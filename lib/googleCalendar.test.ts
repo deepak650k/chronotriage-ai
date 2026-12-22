@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGooglePublicIcsUrl,
   googleEventToImportedEvent,
+  inspectGoogleCalendarUrl,
   openOAuthPayload,
   parseAndValidateGmailAddress,
   sealOAuthPayload,
@@ -55,5 +56,28 @@ describe("googleCalendar helpers", () => {
       allDay: false,
     });
     expect(ev?.notes).toContain("Location: LT-2");
+  });
+
+  it("converts Google Calendar embed/shareable URLs into public .ics feeds and flags UI URLs", () => {
+    const embed = inspectGoogleCalendarUrl(
+      new URL("https://calendar.google.com/calendar/embed?src=demo%40gmail.com&ctz=Asia/Kolkata")
+    );
+    expect(embed.isGoogleWebUiUrl).toBe(false);
+    expect(embed.inferredEmail).toBe("demo@gmail.com");
+    expect(embed.rewrittenUrl).toBe(
+      "https://calendar.google.com/calendar/ical/demo%40gmail.com/public/basic.ics"
+    );
+
+    const shareCid = inspectGoogleCalendarUrl(
+      new URL(`https://calendar.google.com/calendar/u/0?cid=${Buffer.from("demo@gmail.com").toString("base64")}`)
+    );
+    expect(shareCid.rewrittenUrl).toBe(
+      "https://calendar.google.com/calendar/ical/demo%40gmail.com/public/basic.ics"
+    );
+
+    const settingsPage = inspectGoogleCalendarUrl(
+      new URL("https://calendar.google.com/calendar/u/0/r/settings")
+    );
+    expect(settingsPage.isGoogleWebUiUrl).toBe(true);
   });
 });

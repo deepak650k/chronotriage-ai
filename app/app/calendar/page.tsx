@@ -3,13 +3,14 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarArrowDown } from "lucide-react";
+import { CalendarArrowDown, CalendarPlus } from "lucide-react";
 import type { Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
 import { buildIcsCalendar, downloadIcsFile } from "@/lib/icsExport";
 import { isOpen } from "@/lib/triage";
 import CalendarGrid from "@/components/CalendarGrid";
+import CalendarImportModal from "@/components/CalendarImportModal";
 import DayPanel from "@/components/DayPanel";
 import TaskModal from "@/components/TaskModal";
 
@@ -18,6 +19,7 @@ export default function CalendarPage() {
   const { showToast } = useToast();
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [modalDate, setModalDate] = useState<string | undefined>();
   const [editingTask, setEditingTask] = useState<Task | undefined>();
 
@@ -74,15 +76,25 @@ export default function CalendarPage() {
             Click a task chip to inspect or update it. Click an empty day to add a deadline.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportIcs}
-          disabled={openCount === 0}
-          className="btn-secondary gap-1.5 text-sm self-start sm:self-auto disabled:opacity-40"
-        >
-          <CalendarArrowDown size={16} aria-hidden="true" />
-          Export .ics
-        </button>
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="btn-primary gap-1.5 text-sm"
+          >
+            <CalendarPlus size={16} aria-hidden="true" />
+            Add calendar
+          </button>
+          <button
+            type="button"
+            onClick={handleExportIcs}
+            disabled={openCount === 0}
+            className="btn-secondary gap-1.5 text-sm disabled:opacity-40"
+          >
+            <CalendarArrowDown size={16} aria-hidden="true" />
+            Export .ics
+          </button>
+        </div>
       </div>
 
       <CalendarGrid
@@ -116,6 +128,8 @@ export default function CalendarPage() {
           setModalOpen(true);
         }}
       />
+
+      <CalendarImportModal open={importOpen} onClose={() => setImportOpen(false)} />
 
       <TaskModal
         open={modalOpen}

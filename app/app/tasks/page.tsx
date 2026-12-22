@@ -3,7 +3,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { Search, Pencil, CheckCircle, RotateCcw, Trash2, FileSpreadsheet, CalendarArrowDown } from "lucide-react";
+import { Search, Pencil, CheckCircle, RotateCcw, Trash2, FileSpreadsheet, CalendarArrowDown, CalendarPlus } from "lucide-react";
 import type { Category, Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
 import { useToast } from "@/components/Toast";
@@ -13,6 +13,7 @@ import { formatDate, cn, coursePillClass, COURSE_TAGS } from "@/lib/utils";
 import CategoryBadge from "@/components/CategoryBadge";
 import TaskModal from "@/components/TaskModal";
 import BulkImportModal from "@/components/BulkImportModal";
+import CalendarImportModal from "@/components/CalendarImportModal";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
 const CATEGORY_LABELS: Record<Category, string> = {
@@ -33,6 +34,7 @@ export default function TasksPage() {
 
   const [editingTask, setEditingTask] = useState<Task | undefined>();
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [calImportOpen, setCalImportOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [overrideTargetId, setOverrideTargetId] = useState<string | null>(null);
 
@@ -99,6 +101,14 @@ export default function TasksPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setCalImportOpen(true)}
+            className="btn-secondary gap-1.5 text-sm"
+          >
+            <CalendarPlus size={16} aria-hidden="true" />
+            Add calendar
+          </button>
           <button
             type="button"
             onClick={() => setBulkOpen(true)}
@@ -447,6 +457,8 @@ export default function TasksPage() {
       />
 
       <BulkImportModal open={bulkOpen} onClose={() => setBulkOpen(false)} />
+
+      <CalendarImportModal open={calImportOpen} onClose={() => setCalImportOpen(false)} />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

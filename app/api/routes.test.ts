@@ -8,6 +8,7 @@ import { POST as postBriefing, GET as getBriefing } from "./briefing/route";
 import { POST as postChat } from "./chat/route";
 import { POST as postExplain } from "./explain/route";
 import { GET as getMorningDigest } from "./cron/morning-digest/route";
+import { POST as postCalendarImport } from "./calendar/import/route";
 import { createOtpChallenge, confirmOtpChallenge } from "@/lib/emailVerify";
 
 function issueVerifiedToken(email: string): string {
@@ -267,5 +268,33 @@ describe("API routes", () => {
       })
     );
     expect(okAuthMissingKeys.status).toBe(503);
+  });
+
+  it("rejects unsafe SSRF URLs and invalid payloads on /api/calendar/import", async () => {
+    const csrfBlocked = await postCalendarImport(
+      jsonReq(
+        "/api/calendar/import",
+        { url: "https://calendar.google.com/calendar/ical/demo/basic.ics" },
+        { origin: "https://evil.example", ip: "10.0.5.1" }
+      )
+    );
+    expect(csrfBlocked.status).toBe(403);
+
+    for (const badUrl of [
+      "http://localhost:8080/cal.ics",
+      "http://127.0.0.1/cal.ics",
+      "http://169.254.169.254/latest/meta-data",
+      "https://192.168.0.5/cal.ics",
+      "file:///etc/passwd",
+    ]) {
+      const res = await postCalendarImport(
+        jsonReq(
+          "/api/calendar/import",
+          { url: badUrl },
+          { ip: `10.0.5.${badUrl.length}` }
+        )
+      );
+      expect(res.status).toBe(400);
+    }
   });
 });

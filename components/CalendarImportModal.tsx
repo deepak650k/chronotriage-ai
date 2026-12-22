@@ -1,4 +1,4 @@
-// components/CalendarImportModal.tsx – Import Google / Apple / Outlook / College .ics calendars
+// components/CalendarImportModal.tsx – Zero-friction calendar import (.ics / Google .zip / Gmail / URL / OAuth)
 
 "use client";
 
@@ -7,11 +7,10 @@ import { format } from "date-fns";
 import {
   CalendarPlus,
   CheckSquare,
+  Download,
   ExternalLink,
-  HelpCircle,
-  Link2,
+  FileText,
   Loader2,
-  Mail,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -25,6 +24,7 @@ import {
   SAMPLE_CALENDAR_ICS,
   type ImportedCalendarEvent,
 } from "@/lib/icsImport";
+import { extractIcsFromZip } from "@/lib/zipIcs";
 import { useToast } from "./Toast";
 
 interface Props {
@@ -75,7 +75,7 @@ function saveSavedFeeds(feeds: SavedCalendarFeed[]): void {
   try {
     window.localStorage.setItem(FEEDS_STORAGE_KEY, JSON.stringify(feeds.slice(0, 6)));
   } catch {
-    // Ignore storage quota errors cleanly
+    // Ignore storage quota errors
   }
 }
 
@@ -88,26 +88,26 @@ export default function CalendarImportModal({
   const { state, user, addTask, today } = useApp();
   const { showToast } = useToast();
 
-  const [mode, setMode] = useState<"gmail" | "url" | "file">("gmail");
-  const [gmailInput, setGmailInput] = useState("");
-  const [gmailDirty, setGmailDirty] = useState(false);
-  const [privateGmailPrompt, setPrivateGmailPrompt] = useState<string | null>(null);
-  const [secretIcsInput, setSecretIcsInput] = useState("");
+  const [smartInput, setSmartInput] = useState("");
+  const [inputDirty, setInputDirty] = useState(false);
+  const [privateGmailHint, setPrivateGmailHint] = useState<string | null>(null);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [rawIcs, setRawIcs] = useState("");
+  const [dragging, setDragging] = useState(false);
+
   const [oauthConfigured, setOauthConfigured] = useState(false);
   const [connectedGmail, setConnectedGmail] = useState<string | null>(null);
-  const [feedUrl, setFeedUrl] = useState("");
-  const [rawIcs, setRawIcs] = useState("");
+
   const [calendarName, setCalendarName] = useState("");
   const [rows, setRows] = useState<EditableCalendarRow[]>([]);
   const [upcomingOnly, setUpcomingOnly] = useState(true);
-  const [loadingUrl, setLoadingUrl] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [showHelp, setShowHelp] = useState(false);
   const [savedFeeds, setSavedFeeds] = useState<SavedCalendarFeed[]>(() =>
     loadSavedFeeds()
   );
 
-  const effectiveGmail = gmailDirty ? gmailInput : gmailInput || user?.email || "";
+  const effectiveInput = inputDirty ? smartInput : smartInput || user?.email || "";
 
   const todayIso = useMemo(
     () => (today ? format(today, "yyyy-MM-dd") : ""),
@@ -145,7 +145,7 @@ export default function CalendarImportModal({
         setConnectedGmail(status.connectedGmail ?? null);
 
         if (initialGoogleReady && status.connectedGmail) {
-          setLoadingUrl(true);
+          setLoading(true);
           const evRes = await fetch("/api/calendar/google/events");
           const evJson = (await evRes.json()) as {
             error?: string;
@@ -153,7 +153,7 @@ export default function CalendarImportModal({
             events?: ImportedCalendarEvent[];
           };
           if (cancelled) return;
-          setLoadingUrl(false);
+          setLoading(false);
           if (evRes.ok && evJson.events) {
             const keys = new Set(
               state.tasks.map((t) => `${t.title.trim().toLowerCase()}::${t.dueDate}`)
@@ -179,7 +179,7 @@ export default function CalendarImportModal({
           }
         }
       } catch {
-        // Ignore offline check error
+        // Ignore offline check
       }
     })();
 
@@ -203,7 +203,7 @@ export default function CalendarImportModal({
 
   if (!open) return null;
 
-  const hydrateParsedEvents = (
+  const hydrateEvents = (
     name: string,
     events: ImportedCalendarEvent[],
     truncated = false
@@ -212,7 +212,7 @@ export default function CalendarImportModal({
       const duplicate = existingKeys.has(
         `${ev.title.trim().toLowerCase()}::${ev.dueDate}`
       );
-      const isUpcoming = ev.dueDate >= todayIso;
+      const isUpcoming = !todayIso || ev.dueDate >= todayIso;
       return {
         ...ev,
         rowKey: idx,
@@ -223,16 +223,18 @@ export default function CalendarImportModal({
     setCalendarName(name);
     setRows(mapped);
     setErrorMsg("");
+    setPrivateGmailHint(null);
     if (mapped.length === 0) {
-      setErrorMsg("No calendar events with valid dates were found in this calendar.");
+      setErrorMsg("No dated events were found in this calendar.");
     } else if (truncated) {
-      showToast("Showing the first 150 events from your calendar.");
+      showToast("Showing the first 150 events from this calendar.");
     }
   };
 
-  const handleLoadIcsText = (text: string) => {
+  const handleIcsText = (text: string, fallbackName = "Imported Calendar") => {
     setRawIcs(text);
     setErrorMsg("");
+    setPrivateGmailHint(null);
     if (!text.trim()) {
       setRows([]);
       setCalendarName("");
@@ -240,22 +242,92 @@ export default function CalendarImportModal({
     }
     if (!/BEGIN:VCALENDAR/i.test(text)) {
       setRows([]);
-      setErrorMsg("This doesn't look like a valid .ics calendar file (missing VCALENDAR).");
+      setErrorMsg("Please drop a valid .ics calendar file or Google Calendar .zip export.");
       return;
     }
     const parsed = parseIcsCalendar(text);
-    hydrateParsedEvents(parsed.calendarName, parsed.events, parsed.truncated);
+    hydrateEvents(
+      parsed.calendarName === "Imported Calendar" ? fallbackName : parsed.calendarName,
+      parsed.events,
+      parsed.truncated
+    );
   };
 
-  const handleConnectGmailId = async (targetEmail = effectiveGmail) => {
-    const cleanEmail = targetEmail.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setErrorMsg("Enter a valid Gmail ID (e.g. name@gmail.com).");
+  const handleUploadedFile = async (file: File) => {
+    setErrorMsg("");
+    setPrivateGmailHint(null);
+    if (file.size > 5_000_000) {
+      setErrorMsg("File is too large (max 5 MB).");
       return;
     }
-    setLoadingUrl(true);
+
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".zip")) {
+      setLoading(true);
+      try {
+        const buffer = await file.arrayBuffer();
+        const extracted = await extractIcsFromZip(buffer);
+        if (extracted.length === 0) {
+          setErrorMsg("No .ics calendar files were found inside this .zip archive.");
+          return;
+        }
+        const mergedEvents: ImportedCalendarEvent[] = [];
+        let primaryName = "";
+        for (const item of extracted) {
+          const parsed = parseIcsCalendar(item.content);
+          if (!primaryName && parsed.calendarName !== "Imported Calendar") {
+            primaryName = parsed.calendarName;
+          }
+          for (const ev of parsed.events) {
+            if (!ev.course && item.filename.includes(".ics")) {
+              const cleanLabel = item.filename
+                .split("/")
+                .pop()
+                ?.replace(/\.ics$/i, "")
+                .replace(/@.*$/, "")
+                .slice(0, 32);
+              mergedEvents.push({
+                ...ev,
+                course: cleanLabel && cleanLabel.length <= 24 ? cleanLabel : "",
+              });
+            } else {
+              mergedEvents.push(ev);
+            }
+          }
+        }
+        mergedEvents.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+        const capped = mergedEvents.slice(0, 150);
+        hydrateEvents(
+          primaryName || `${extracted.length} Google Calendar${extracted.length === 1 ? "" : "s"}`,
+          capped,
+          mergedEvents.length > 150
+        );
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Could not read this .zip calendar export."
+        );
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    const text = await file.text().catch(() => "");
+    handleIcsText(text, file.name.replace(/\.ics$/i, ""));
+  };
+
+  const handleSmartConnect = async (overrideTarget?: string) => {
+    const raw = (overrideTarget ?? effectiveInput).trim();
+    if (!raw) {
+      setErrorMsg("Enter your Gmail ID or paste a calendar link first.");
+      return;
+    }
+    const looksLikeEmail = !raw.includes("://") && raw.includes("@");
+    const payload = looksLikeEmail ? { gmail: raw } : { url: raw };
+
+    setLoading(true);
     setErrorMsg("");
-    setPrivateGmailPrompt(null);
+    setPrivateGmailHint(null);
     try {
       const res = await fetch("/api/calendar/import", {
         method: "POST",
@@ -263,7 +335,7 @@ export default function CalendarImportModal({
           "Content-Type": "application/json",
           "x-chronotriage-client": "1",
         },
-        body: JSON.stringify({ gmail: cleanEmail }),
+        body: JSON.stringify(payload),
       });
       const json = (await res.json()) as {
         error?: string;
@@ -274,18 +346,21 @@ export default function CalendarImportModal({
         truncated?: boolean;
         normalizedUrl?: string;
       };
+
       if (res.status === 404 && json.errorCode === "GMAIL_CALENDAR_PRIVATE") {
-        setPrivateGmailPrompt(json.gmail ?? cleanEmail);
+        setPrivateGmailHint(json.gmail ?? raw.toLowerCase());
         setRows([]);
         return;
       }
+
       if (!res.ok || !json.events) {
-        setErrorMsg(json.error ?? "Unable to load events for that Gmail ID.");
+        setErrorMsg(json.error ?? "Unable to read events from that address or link.");
         setRows([]);
         return;
       }
-      const finalName = json.calendarName || cleanEmail;
-      hydrateParsedEvents(finalName, json.events, json.truncated);
+
+      const finalName = json.calendarName || (looksLikeEmail ? raw : "Connected Calendar");
+      hydrateEvents(finalName, json.events, json.truncated);
 
       if (json.normalizedUrl) {
         const updatedFeeds = [
@@ -301,14 +376,14 @@ export default function CalendarImportModal({
         saveSavedFeeds(updatedFeeds);
       }
     } catch {
-      setErrorMsg("Network error connecting Gmail calendar.");
+      setErrorMsg("Network error connecting calendar. Try dropping the .ics / .zip file instead.");
     } finally {
-      setLoadingUrl(false);
+      setLoading(false);
     }
   };
 
-  const handleLoadConnectedGoogleOAuth = async () => {
-    setLoadingUrl(true);
+  const handleLoadGoogleOAuth = async () => {
+    setLoading(true);
     setErrorMsg("");
     try {
       const res = await fetch("/api/calendar/google/events");
@@ -321,66 +396,11 @@ export default function CalendarImportModal({
         setErrorMsg(json.error ?? "Please reconnect your Google account.");
         return;
       }
-      setPrivateGmailPrompt(null);
-      hydrateParsedEvents(json.calendarName || connectedGmail || "Google Calendar", json.events);
+      hydrateEvents(json.calendarName || connectedGmail || "Google Calendar", json.events);
     } catch {
-      setErrorMsg("Failed to fetch Google Calendar events.");
+      setErrorMsg("Could not read Google Calendar events.");
     } finally {
-      setLoadingUrl(false);
-    }
-  };
-
-  const handleFetchFeedUrl = async (targetUrl = feedUrl) => {
-    const clean = targetUrl.trim();
-    if (!clean) {
-      setErrorMsg("Paste your Google Calendar, Apple iCloud, or .ics feed link first.");
-      return;
-    }
-    setFeedUrl(clean);
-    setLoadingUrl(true);
-    setErrorMsg("");
-    try {
-      const res = await fetch("/api/calendar/import", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-chronotriage-client": "1",
-        },
-        body: JSON.stringify({ url: clean }),
-      });
-      const json = (await res.json()) as {
-        error?: string;
-        calendarName?: string;
-        events?: ImportedCalendarEvent[];
-        truncated?: boolean;
-        normalizedUrl?: string;
-      };
-      if (!res.ok || !json.events) {
-        setErrorMsg(json.error ?? "Unable to import from this calendar URL.");
-        setRows([]);
-        return;
-      }
-
-      setPrivateGmailPrompt(null);
-      const finalName = json.calendarName || "Connected Calendar";
-      hydrateParsedEvents(finalName, json.events, json.truncated);
-
-      const finalUrl = json.normalizedUrl || clean;
-      const updatedFeeds = [
-        {
-          url: finalUrl,
-          name: finalName,
-          lastSyncedIso: todayIso,
-          eventCount: json.events.length,
-        },
-        ...savedFeeds.filter((f) => f.url !== finalUrl),
-      ].slice(0, 6);
-      setSavedFeeds(updatedFeeds);
-      saveSavedFeeds(updatedFeeds);
-    } catch {
-      setErrorMsg("Network error while fetching calendar. Try downloading the .ics file instead.");
-    } finally {
-      setLoadingUrl(false);
+      setLoading(false);
     }
   };
 
@@ -444,7 +464,7 @@ export default function CalendarImportModal({
               Add your calendar
             </h2>
             <p className="text-xs text-[var(--muted)] mt-0.5">
-              Connect a Google, Apple iCloud, Outlook, or College calendar link — or upload any <code className="text-[11px]">.ics</code> file.
+              Drop a Google / Apple calendar export, or connect via Gmail / calendar link in one step.
             </p>
           </div>
           <button
@@ -457,355 +477,223 @@ export default function CalendarImportModal({
           </button>
         </div>
 
-        {/* Mode switch */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap rounded-lg border border-[var(--border)] p-0.5 bg-[var(--bg)]">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("gmail");
-                setErrorMsg("");
-              }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                mode === "gmail"
-                  ? "bg-[var(--primary)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Mail size={13} aria-hidden="true" />
-              By Gmail ID
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("url");
-                setErrorMsg("");
-                setPrivateGmailPrompt(null);
-              }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                mode === "url"
-                  ? "bg-[var(--primary)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Link2 size={13} aria-hidden="true" />
-              Calendar URL
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("file");
-                setErrorMsg("");
-                setPrivateGmailPrompt(null);
-              }}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                mode === "file"
-                  ? "bg-[var(--primary)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Upload size={13} aria-hidden="true" />
-              Upload .ics / Paste
-            </button>
+        {/* 1-Click Google Sign-In when configured */}
+        {oauthConfigured && (
+          <div className="rounded-xl border border-[var(--primary)]/30 bg-[var(--primary)]/5 p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs space-y-0.5">
+              <p className="font-semibold text-[var(--text)] flex items-center gap-1.5">
+                <ShieldCheck size={15} className="text-[var(--primary)]" aria-hidden="true" />
+                {connectedGmail
+                  ? `Connected as ${connectedGmail}`
+                  : "1-Click Google Calendar Connect"}
+              </p>
+              <p className="text-[var(--muted)]">
+                Sync private &amp; college deadlines directly from Gmail with zero file exports.
+              </p>
+            </div>
+            {connectedGmail ? (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleLoadGoogleOAuth()}
+                className="btn-primary text-xs px-4 gap-1.5"
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+                Sync now
+              </button>
+            ) : (
+              <a
+                href={`/api/calendar/google/auth${
+                  effectiveInput.includes("@") && !effectiveInput.includes("://")
+                    ? `?gmail=${encodeURIComponent(effectiveInput.trim())}`
+                    : ""
+                }`}
+                className="btn-primary text-xs px-4 gap-1.5"
+              >
+                Continue with Google
+              </a>
+            )}
           </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setShowHelp((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs text-[var(--primary)] hover:underline"
-          >
-            <HelpCircle size={13} aria-hidden="true" />
-            {showHelp ? "Hide guide" : "How to get your link?"}
-          </button>
+        {/* Easiest Option 1: 2-click Google Export & Dropzone (.zip / .ics) */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            const file = e.dataTransfer.files?.[0];
+            if (file) void handleUploadedFile(file);
+          }}
+          className={`rounded-xl border-2 border-dashed p-4 text-center space-y-3 transition-colors ${
+            dragging
+              ? "border-[var(--primary)] bg-[var(--primary)]/5"
+              : "border-[var(--border)] bg-[var(--bg)]/60"
+          }`}
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-[var(--text)]">
+              Fastest: Drop your calendar file (<code>.ics</code> or Google <code>.zip</code>)
+            </p>
+            <p className="text-xs text-[var(--muted)]">
+              Works for private Google Calendars, Apple Calendar, Outlook &amp; college timetables.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <label className="btn-primary text-xs px-4 py-2 gap-1.5 cursor-pointer">
+              <Upload size={14} aria-hidden="true" />
+              Choose .ics or .zip file
+              <input
+                type="file"
+                accept=".ics,.zip,text/calendar,application/zip"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void handleUploadedFile(file);
+                }}
+              />
+            </label>
+            <a
+              href="https://calendar.google.com/calendar/r/settings/export"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary text-xs px-3 py-2 gap-1.5"
+            >
+              <Download size={13} aria-hidden="true" />
+              1-Click Export from Google
+              <ExternalLink size={11} aria-hidden="true" />
+            </a>
+          </div>
         </div>
 
-        {showHelp && (
-          <div className="rounded-lg border border-[var(--primary)]/20 bg-[var(--primary)]/5 p-3 text-xs text-[var(--muted)] space-y-1.5">
-            <p className="font-semibold text-[var(--text)]">Where to find your calendar link:</p>
-            <p>
-              <strong className="text-[var(--text)]">Google Calendar:</strong> Settings → click your calendar → <em>Integrate calendar</em> → copy <strong>Secret address in iCal format</strong> (or toggle <em>Make available to public</em> to use your Gmail ID directly).
+        {/* Option 2: Single Smart Input for Gmail ID OR Calendar URL */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="smart-cal-input" className="font-medium text-[var(--text)]">
+              Or enter Gmail ID / Calendar URL
+            </label>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => handleIcsText(SAMPLE_CALENDAR_ICS, "Sample Semester")}
+                className="text-[var(--primary)] hover:underline inline-flex items-center gap-1"
+              >
+                <Sparkles size={12} aria-hidden="true" />
+                Try sample
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPasteBox((v) => !v)}
+                className="text-[var(--muted)] hover:text-[var(--text)] inline-flex items-center gap-1"
+              >
+                <FileText size={12} aria-hidden="true" />
+                {showPasteBox ? "Hide paste" : "Paste text"}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="smart-cal-input"
+              type="text"
+              value={effectiveInput}
+              onChange={(e) => {
+                setInputDirty(true);
+                setSmartInput(e.target.value);
+                setErrorMsg("");
+                setPrivateGmailHint(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleSmartConnect();
+                }
+              }}
+              placeholder="name@gmail.com or https://.../.ics link"
+              className="input flex-1 text-xs"
+            />
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void handleSmartConnect()}
+              className="btn-secondary text-xs px-4 gap-1.5 shrink-0 disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  Loading...
+                </>
+              ) : (
+                <>
+                  <CalendarPlus size={14} aria-hidden="true" />
+                  Connect
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Calm guidance when typed Gmail is private */}
+        {privateGmailHint && (
+          <div className="rounded-lg border border-[var(--later)]/40 bg-[var(--later-bg)]/50 p-3 text-xs space-y-2">
+            <p className="font-semibold text-[var(--text)]">
+              {privateGmailHint} is private — zero-step workaround:
             </p>
-            <p>
-              <strong className="text-[var(--text)]">Apple / iCloud Calendar:</strong> Click the share icon next to a calendar → turn on <em>Public Calendar</em> → copy the <code>webcal://</code> link.
-            </p>
-            <p>
-              <strong className="text-[var(--text)]">Canvas / Moodle / Outlook:</strong> Open Calendar Feed / Publish Calendar → copy the <code>.ics</code> feed URL.
+            <p className="text-[var(--muted)]">
+              Click <strong>1-Click Export from Google ↗</strong> above, press Google&apos;s blue <strong>Export</strong> button, then drop the downloaded <code>.zip</code> file into the dashed box!
             </p>
           </div>
         )}
 
-        {mode === "gmail" ? (
-          <div className="space-y-3">
-            {oauthConfigured && (
-              <div className="rounded-lg border border-[var(--primary)]/25 bg-[var(--primary)]/5 p-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs">
-                  <p className="font-semibold text-[var(--text)] flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-[var(--primary)]" aria-hidden="true" />
-                    {connectedGmail
-                      ? `Connected as ${connectedGmail}`
-                      : "One-click Google Sign-In (private calendars)"}
-                  </p>
-                  <p className="text-[var(--muted)]">
-                    Read-only calendar permission — imports upcoming deadlines safely.
-                  </p>
-                </div>
-                {connectedGmail ? (
-                  <button
-                    type="button"
-                    disabled={loadingUrl}
-                    onClick={() => void handleLoadConnectedGoogleOAuth()}
-                    className="btn-primary text-xs px-3 py-1.5 gap-1.5"
-                  >
-                    <RefreshCw size={13} aria-hidden="true" />
-                    Sync {connectedGmail}
-                  </button>
-                ) : (
-                  <a
-                    href={`/api/calendar/google/auth${
-                      effectiveGmail.includes("@")
-                        ? `?gmail=${encodeURIComponent(effectiveGmail)}`
-                        : ""
-                    }`}
-                    className="btn-primary text-xs px-3 py-1.5 gap-1.5"
-                  >
-                    <Mail size={13} aria-hidden="true" />
-                    Connect with Google
-                  </a>
-                )}
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="email"
-                value={effectiveGmail}
-                onChange={(e) => {
-                  setGmailDirty(true);
-                  setGmailInput(e.target.value);
-                  setPrivateGmailPrompt(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleConnectGmailId();
-                  }
-                }}
-                placeholder="yourname@gmail.com"
-                aria-label="Gmail address"
-                className="input flex-1 text-xs"
-              />
-              <button
-                type="button"
-                disabled={loadingUrl}
-                onClick={() => void handleConnectGmailId()}
-                className="btn-primary text-xs px-4 gap-1.5 shrink-0 disabled:opacity-50"
+        {/* Saved calendars for 1-click refresh */}
+        {savedFeeds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[var(--muted)]">Recent:</span>
+            {savedFeeds.map((feed) => (
+              <div
+                key={feed.url}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1"
               >
-                {loadingUrl ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                    Checking...
-                  </>
-                ) : (
-                  <>
-                    <Mail size={14} aria-hidden="true" />
-                    Add by Gmail ID
-                  </>
-                )}
-              </button>
-            </div>
-
-            {privateGmailPrompt && (
-              <div className="rounded-lg border border-[var(--later)]/40 bg-[var(--later-bg)]/50 p-3.5 space-y-2.5 text-xs">
-                <p className="font-semibold text-[var(--text)]">
-                  {privateGmailPrompt}&apos;s Google Calendar is currently private
-                </p>
-                <p className="text-[var(--muted)]">
-                  Google blocks unauthenticated access to private Gmail calendars. Unlock it in 5 seconds:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href="https://calendar.google.com/calendar/r/settings"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-secondary !py-1.5 !px-3 text-xs gap-1.5"
-                  >
-                    <ExternalLink size={12} aria-hidden="true" />
-                    Open Google Calendar Settings
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => void handleConnectGmailId(privateGmailPrompt)}
-                    className="btn-secondary !py-1.5 !px-3 text-xs gap-1.5"
-                  >
-                    <RefreshCw size={12} aria-hidden="true" />
-                    Retry {privateGmailPrompt} (after turning Public on)
-                  </button>
-                </div>
-                <div className="pt-1 space-y-1.5">
-                  <p className="text-[11px] font-medium text-[var(--text)]">
-                    Keep your calendar private — copy your <em>Secret address in iCal format</em>:
-                  </p>
-                  <p className="text-[11px] text-[var(--muted)]">
-                    In Settings: left sidebar → <strong>Settings for my calendars</strong> → click your name → scroll to <strong>Integrate calendar</strong> → copy <strong>Secret address in iCal format</strong> (ends in <code>basic.ics</code>).
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="url"
-                      value={secretIcsInput}
-                      onChange={(e) => {
-                        setSecretIcsInput(e.target.value);
-                        setErrorMsg("");
-                      }}
-                      placeholder="https://calendar.google.com/calendar/ical/.../private-.../basic.ics"
-                      aria-label="Secret Google iCal URL"
-                      className="input flex-1 text-xs"
-                    />
-                    <button
-                      type="button"
-                      disabled={loadingUrl || !secretIcsInput.trim()}
-                      onClick={() => void handleFetchFeedUrl(secretIcsInput)}
-                      className="btn-primary !py-1.5 !px-3 text-xs shrink-0 disabled:opacity-40"
-                    >
-                      Import private link
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : mode === "url" ? (
-          <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="url"
-                value={feedUrl}
-                onChange={(e) => setFeedUrl(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleFetchFeedUrl();
-                  }
-                }}
-                placeholder="https://calendar.google.com/calendar/ical/.../basic.ics or webcal://..."
-                aria-label="External calendar URL"
-                className="input flex-1 text-xs"
-              />
-              <button
-                type="button"
-                disabled={loadingUrl}
-                onClick={() => void handleFetchFeedUrl()}
-                className="btn-primary text-xs px-4 gap-1.5 shrink-0 disabled:opacity-50"
-              >
-                {loadingUrl ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                    Loading...
-                  </>
-                ) : (
-                  <>
-                    <CalendarPlus size={14} aria-hidden="true" />
-                    Fetch events
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Saved feeds for 1-click refresh */}
-            {savedFeeds.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-                  Saved calendars (1-click refresh)
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {savedFeeds.map((feed) => (
-                    <div
-                      key={feed.url}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
-                    >
-                      <button
-                        type="button"
-                        disabled={loadingUrl}
-                        onClick={() => void handleFetchFeedUrl(feed.url)}
-                        className="inline-flex items-center gap-1.5 font-medium text-[var(--text)] hover:text-[var(--primary)]"
-                        title={`Refresh ${feed.name}`}
-                      >
-                        <RefreshCw size={12} aria-hidden="true" />
-                        <span>{feed.name}</span>
-                        <span className="text-[11px] text-[var(--muted)]">
-                          ({feed.eventCount})
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = savedFeeds.filter((f) => f.url !== feed.url);
-                          setSavedFeeds(next);
-                          saveSavedFeeds(next);
-                        }}
-                        className="text-[var(--muted)] hover:text-[var(--must)] p-0.5"
-                        aria-label={`Remove saved feed ${feed.name}`}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2">
-                <label className="btn-secondary text-xs min-h-[34px] px-3 gap-1.5 cursor-pointer">
-                  <Upload size={14} aria-hidden="true" />
-                  Upload .ics file
-                  <input
-                    type="file"
-                    accept=".ics,text/calendar"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      if (file.size > 1_500_000) {
-                        setErrorMsg("Calendar file is too large (max 1.5 MB).");
-                        return;
-                      }
-                      const text = await file.text().catch(() => "");
-                      handleLoadIcsText(text);
-                    }}
-                  />
-                </label>
                 <button
                   type="button"
-                  onClick={() => handleLoadIcsText(SAMPLE_CALENDAR_ICS)}
-                  className="btn-secondary text-xs min-h-[34px] px-3 gap-1.5"
+                  disabled={loading}
+                  onClick={() => void handleSmartConnect(feed.url)}
+                  className="inline-flex items-center gap-1 font-medium text-[var(--text)] hover:text-[var(--primary)]"
                 >
-                  <Sparkles size={14} aria-hidden="true" />
-                  Try sample .ics
+                  <RefreshCw size={11} aria-hidden="true" />
+                  <span>{feed.name}</span>
                 </button>
-              </div>
-              {rawIcs && (
                 <button
                   type="button"
-                  onClick={() => handleLoadIcsText("")}
-                  className="text-xs text-[var(--muted)] hover:text-[var(--text)] px-1.5 py-1"
+                  onClick={() => {
+                    const next = savedFeeds.filter((f) => f.url !== feed.url);
+                    setSavedFeeds(next);
+                    saveSavedFeeds(next);
+                  }}
+                  className="text-[var(--muted)] hover:text-[var(--must)]"
+                  aria-label={`Remove saved feed ${feed.name}`}
                 >
-                  Clear
+                  <Trash2 size={11} aria-hidden="true" />
                 </button>
-              )}
-            </div>
-
-            <textarea
-              rows={4}
-              value={rawIcs}
-              onChange={(e) => handleLoadIcsText(e.target.value)}
-              placeholder={"Paste raw BEGIN:VCALENDAR ... END:VCALENDAR contents here"}
-              aria-label="Paste .ics calendar contents"
-              className="input w-full font-mono text-xs min-h-[96px]"
-            />
+              </div>
+            ))}
           </div>
+        )}
+
+        {showPasteBox && (
+          <textarea
+            rows={4}
+            value={rawIcs}
+            onChange={(e) => handleIcsText(e.target.value)}
+            placeholder="Paste raw BEGIN:VCALENDAR ... END:VCALENDAR contents"
+            aria-label="Paste .ics calendar contents"
+            className="input w-full font-mono text-xs min-h-[90px]"
+          />
         )}
 
         {errorMsg && (
@@ -852,7 +740,7 @@ export default function CalendarImportModal({
               </div>
             </div>
 
-            <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
               {visibleRows.map((row) => (
                 <div
                   key={row.rowKey}

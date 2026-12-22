@@ -78,7 +78,8 @@ export function parseIcsDateValue(rawValue: string): ParsedIcsDate | null {
   return { isoDate: resolvedIso, allDay: false, dateObj: parsed };
 }
 
-function inferMetadataFromSummary(summary: string): {
+/** Heuristic importance & study hours inference shared across calendar importers. */
+export function inferMetadataFromSummary(summary: string): {
   importance: number;
   defaultHours: number;
 } {

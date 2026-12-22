@@ -9,6 +9,7 @@ import { POST as postChat } from "./chat/route";
 import { POST as postExplain } from "./explain/route";
 import { GET as getMorningDigest } from "./cron/morning-digest/route";
 import { POST as postCalendarImport } from "./calendar/import/route";
+import { GET as getGoogleAuth } from "./calendar/google/auth/route";
 import { createOtpChallenge, confirmOtpChallenge } from "@/lib/emailVerify";
 
 function issueVerifiedToken(email: string): string {
@@ -296,5 +297,19 @@ describe("API routes", () => {
       );
       expect(res.status).toBe(400);
     }
+
+    const badGmail = await postCalendarImport(
+      jsonReq(
+        "/api/calendar/import",
+        { gmail: "invalid-gmail" },
+        { ip: "10.0.5.90" }
+      )
+    );
+    expect(badGmail.status).toBe(400);
+
+    const unconfiguredOAuth = await getGoogleAuth(
+      new Request("https://chronotriage-ai.vercel.app/api/calendar/google/auth")
+    );
+    expect(unconfiguredOAuth.status).toBe(503);
   });
 });

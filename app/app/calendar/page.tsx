@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarArrowDown, CalendarPlus } from "lucide-react";
 import type { Task } from "@/lib/types";
 import { useApp } from "@/lib/context";
@@ -20,8 +20,33 @@ export default function CalendarPage() {
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
   const [modalDate, setModalDate] = useState<string | undefined>();
   const [editingTask, setEditingTask] = useState<Task | undefined>();
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const gcal = params.get("gcal");
+    if (!gcal) return;
+    params.delete("gcal");
+    const nextSearch = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`
+    );
+    queueMicrotask(() => {
+      if (gcal === "ready") {
+        setGoogleReady(true);
+        setImportOpen(true);
+      } else if (gcal === "denied") {
+        showToast("Google Calendar sign-in was cancelled.");
+      } else if (gcal === "error") {
+        showToast("Could not connect Google Calendar. Try Secret iCal link or .ics file.");
+      }
+    });
+  }, [showToast]);
 
   const handleDayClick = (isoDate: string) => {
     const hasOpenOnDay = state.tasks.some(
@@ -129,7 +154,15 @@ export default function CalendarPage() {
         }}
       />
 
-      <CalendarImportModal open={importOpen} onClose={() => setImportOpen(false)} />
+      <CalendarImportModal
+        open={importOpen}
+        onClose={() => {
+          setImportOpen(false);
+          setGoogleReady(false);
+        }}
+        initialGoogleReady={googleReady}
+        onConsumeGoogleReady={() => setGoogleReady(false)}
+      />
 
       <TaskModal
         open={modalOpen}

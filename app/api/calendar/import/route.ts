@@ -9,12 +9,21 @@ import {
   isPrivateIpAddress,
   validateCalendarFeedUrl,
 } from "@/lib/calendarFeedUrl";
+import {
+  buildGooglePublicIcsUrl,
+  parseAndValidateGmailAddress,
+} from "@/lib/googleCalendar";
 
 export const preferredRegion = "bom1";
 
-const Body = z.object({
-  url: z.string().trim().min(8).max(2048),
-});
+const Body = z
+  .object({
+    url: z.string().trim().min(8).max(2048).optional(),
+    gmail: z.string().trim().min(5).max(254).optional(),
+  })
+  .refine((d) => Boolean(d.url || d.gmail), {
+    message: "Provide either url or gmail.",
+  });
 
 const MAX_ICS_BYTES = 1_500_000;
 const MAX_REDIRECTS = 2;
@@ -82,12 +91,26 @@ export async function POST(req: Request) {
   const parsedBody = Body.safeParse(rawBody);
   if (!parsedBody.success) {
     return NextResponse.json(
-      { error: "Please provide a valid calendar URL." },
+      { error: "Please provide a valid calendar URL or Gmail ID." },
       { status: 400 }
     );
   }
 
-  const initialValidation = validateCalendarFeedUrl(parsedBody.data.url);
+  let requestedGmail: string | null = null;
+  let targetFeedUrl = parsedBody.data.url ?? "";
+
+  if (parsedBody.data.gmail) {
+    requestedGmail = parseAndValidateGmailAddress(parsedBody.data.gmail);
+    if (!requestedGmail) {
+      return NextResponse.json(
+        { error: "Please enter a valid Gmail or Google email address." },
+        { status: 400 }
+      );
+    }
+    targetFeedUrl = buildGooglePublicIcsUrl(requestedGmail);
+  }
+
+  const initialValidation = validateCalendarFeedUrl(targetFeedUrl);
   if (!initialValidation.ok) {
     return NextResponse.json({ error: initialValidation.reason }, { status: 400 });
   }
@@ -131,6 +154,16 @@ export async function POST(req: Request) {
     }
 
     if (!response || !response.ok) {
+      if (requestedGmail && (response?.status === 404 || response?.status === 403)) {
+        return NextResponse.json(
+          {
+            errorCode: "GMAIL_CALENDAR_PRIVATE",
+            gmail: requestedGmail,
+            error: `${requestedGmail}'s Google Calendar is currently private. Use your Secret iCal link or Sign in with Google to import private events.`,
+          },
+          { status: 404 }
+        );
+      }
       return NextResponse.json(
         {
           error:
